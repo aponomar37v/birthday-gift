@@ -65,12 +65,18 @@ are out of scope: mobile/tablet adaptivity is not required.
 `TODO.md` holds tasks only; architecture and conventions live here, history in git.
 - Sections are features/scenes: `## Шахматы` (SHAH), `## Котики` (KOT),
   `## Мини-игра` (MINI), `## Письмо` (PISMO), `## Музыка` (MUZ), `## Прочее` (OBSH).
+- Put a task in the section of the feature/scene it improves, not the file it
+  touches. `## Музыка` (MUZ) is only for the music engine itself; a minigame
+  sound goes under `## Мини-игра`, a letter sound under `## Письмо`.
 - Item format: `- 🟡 SHAH-1 Short title — what and where (file/function)`.
 - Priorities: 🔴 high · 🟡 medium · 🟢 low · 🐛 bug.
-- No "done" or "ideas" section and no status: completed items are deleted
-  (history stays in git); ideas are turned into tasks immediately.
-- IDs are per feature: use the next number after the last ID in the section.
-- Update `TODO.md` in the same change as the code.
+- There are no "done" or "ideas" sections and no status fields: a resolved item
+  is deleted (git keeps history), and a new idea is written as a task right away.
+- IDs are per section: use the next number after the highest ID currently in the
+  section (start at 1 when it is empty).
+- Update `TODO.md` in the same change as the code, but only for pending work:
+  delete items the change resolves and add unfinished tasks the change reveals.
+  Never add an entry describing work already done in that same change.
 - Clarify unclear tasks with the user instead of guessing.
 
 ## Conventions / gotchas
@@ -80,4 +86,5 @@ are out of scope: mobile/tablet adaptivity is not required.
   In debug mode, keys `1`/`2`/`3` jump to cats/minigame/letter.
 - `style.css` is one file, split into sections; keep new rules inside the relevant
   section — there is no single source of truth.
-- Commit messages: short imperative, e.g. `minigame: lower jump height`.
+- Commit messages: short, lowercase, imperative, English, `<area>: <change>` —
+  e.g. `minigame: lower jump height`; area = the scene/file affected.
