@@ -265,18 +265,30 @@ body::before {
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* ===== Доска ===== */
-
-/* --- Анимации живой доски --- */
 @keyframes twinkle {
   0%, 100% { opacity: 0.2; transform: scale(0.8); }
   33% { opacity: 0.9; transform: scale(1.4); }
   66% { opacity: 0.5; transform: scale(1.1); }
 }
 
-/* Позиционирование для псевдоэлементов доски */
+/* ===== Обёртка доски ===== */
 .board-wrapper {
   position: relative;
+}
+
+/* Пульсация для драматической паузы: will-change включаем только на время анимации */
+@keyframes piecePulse {
+  0%, 100% {
+    filter: drop-shadow(0 0 10px rgba(255, 215, 0, 0.7)) drop-shadow(0 0 20px rgba(255, 180, 0, 0.4));
+  }
+  50% {
+    filter: drop-shadow(0 0 28px rgba(255, 215, 0, 1)) drop-shadow(0 0 55px rgba(255, 180, 0, 0.8));
+  }
+}
+
+.board--pause .piece {
+  animation: piecePulse 1.2s ease-in-out infinite;
+  will-change: filter;
 }
 
 /* ===== Сюрприз: звёздное небо ===== */
@@ -315,20 +327,6 @@ body::before {
   border-radius: 50%;
   animation: twinkle 3s ease-in-out infinite;
   box-shadow: 0 0 4px rgba(255, 255, 255, 0.5);
-}
-
-/* Пульсация для драматической паузы */
-@keyframes piecePulse {
-  0%, 100% {
-    filter: drop-shadow(0 0 10px rgba(255, 215, 0, 0.7)) drop-shadow(0 0 20px rgba(255, 180, 0, 0.4));
-  }
-  50% {
-    filter: drop-shadow(0 0 28px rgba(255, 215, 0, 1)) drop-shadow(0 0 55px rgba(255, 180, 0, 0.8));
-  }
-}
-
-.board--pause .piece {
-  animation: piecePulse 1.2s ease-in-out infinite;
 }
 
 /* ===== Слой 1: Котики ===== */
@@ -1195,7 +1193,16 @@ body::before {
   display: flex;
 }
 
+/* ===== Анимации мини-игры: вечерняя поляна ===== */
+@keyframes cloudDrift {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
 
+@keyframes flowerScroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
 
 /* ===== Слой 3: Письмо ===== */
 .letter-layer {
@@ -1339,17 +1346,6 @@ body::before {
   75% { transform: translateY(-5px) rotate(2deg); }
 }
 
-/* ===== Анимации мини-игры: вечерняя поляна ===== */
-@keyframes cloudDrift {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
-
-@keyframes flowerScroll {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
-
 /* ===== Главное меню «Космошахматы» ===== */
 .menu-layer {
   position: fixed;
@@ -1471,10 +1467,6 @@ body::before {
 
 /* ===== Оптимизация анимаций (5.6) ===== */
 /* will-change включаем точечно — только на время анимации, чтобы не держать GPU-слои постоянно */
-.board--pause .piece {
-  will-change: filter;
-}
-
 .finish-title--visible {
   will-change: transform, opacity;
 }
