@@ -511,7 +511,7 @@ function playCatsTransitionSound() {
   if (audioContext.state === 'suspended') audioContext.resume();
 
   const now = audioContext.currentTime + 0.02;
-  const RISER = 3.0; // длительность нарастания
+  const RISER = 6.0; // длительность нарастания
   const end = now + RISER;
 
   const bus = audioContext.createGain();
@@ -522,14 +522,14 @@ function playCatsTransitionSound() {
   const rumbleGain = audioContext.createGain();
   rumbleGain.gain.setValueAtTime(0.0001, now);
   rumbleGain.gain.exponentialRampToValueAtTime(0.16, end);
-  rumbleGain.gain.exponentialRampToValueAtTime(0.0001, end + 2.4);
+  rumbleGain.gain.exponentialRampToValueAtTime(0.0001, end + 3.5);
   rumbleGain.connect(bus);
 
   const filter = audioContext.createBiquadFilter();
   filter.type = 'lowpass';
   filter.Q.setValueAtTime(2, now);
   filter.frequency.setValueAtTime(180, now);
-  filter.frequency.exponentialRampToValueAtTime(900, end);
+  filter.frequency.exponentialRampToValueAtTime(1200, end);
   filter.connect(rumbleGain);
 
   const rumble = audioContext.createOscillator();
@@ -538,7 +538,21 @@ function playCatsTransitionSound() {
   rumble.frequency.exponentialRampToValueAtTime(110, end);
   rumble.connect(filter);
   rumble.start(now);
-  rumble.stop(end + 2.5);
+  rumble.stop(end + 3.6);
+
+  // Низкий суб-тон — глубина и длинное заполнение перехода
+  const sub = audioContext.createOscillator();
+  const subGain = audioContext.createGain();
+  sub.type = 'sine';
+  sub.frequency.setValueAtTime(38, now);
+  sub.frequency.linearRampToValueAtTime(55, end);
+  subGain.gain.setValueAtTime(0.0001, now);
+  subGain.gain.exponentialRampToValueAtTime(0.12, end);
+  subGain.gain.exponentialRampToValueAtTime(0.0001, end + 3.5);
+  sub.connect(subGain);
+  subGain.connect(bus);
+  sub.start(now);
+  sub.stop(end + 3.6);
 
   // Акцент в начале — мягкий низкий удар
   const accent = audioContext.createOscillator();
@@ -556,7 +570,7 @@ function playCatsTransitionSound() {
 
   setTimeout(() => {
     try { bus.disconnect(); } catch (e) { /* уже отключена */ }
-  }, (RISER + 2.6) * 1000);
+  }, (RISER + 3.8) * 1000);
 }
 
 // Плавно убирает все слои, не меняя текущую тему.
