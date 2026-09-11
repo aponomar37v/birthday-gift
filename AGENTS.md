@@ -47,14 +47,15 @@ are out of scope: mobile/tablet adaptivity is not required.
   (`LAYERS`) whose layers fade in and out per scene (`SCENES`); there are no
   audio files. Notes are scheduled in small look-ahead windows (`schedulerTick`)
   rather than a whole pass at once, so the loop stays light and survives tab
-  throttling. A shared master chain (`createMasterChain`) has a limiter and light
-  generated reverb; `sfxGain` is the bus for one-shots and UI sounds
+  throttling. A shared master chain (`createMasterChain`) has a limiter;
+  `sfxGain` is the bus for one-shots and UI sounds
   (`playChessSound`). Theme changes are aligned to the next bar (cats — to the
   next 4-bar phrase). Each scene has its own internal tempo inside the same loop
-  (chess 90 BPM 3/4; cats 4/4 105 BPM with its own grand F-major fanfare theme
-  — brass, bells, timpani; minigame ~120 BPM; letter ~60 BPM).
+  (chess 90 BPM 3/4; cats 6/8 105 BPM in C major — a playful cartoon jig whose
+  4-bar phrases arc from quiet to grand, orchestrated with harp, strings/pad,
+  brass and timpani; minigame ~120 BPM; letter ~60 BPM).
   One-shots: checkmate chime (`playCheckmateChime`), greeting chime
-  (`playGreetingChime`), finish fanfare/chord, cats transition rumble
+  (`playGreetingChime`), finish fanfare/chord, cats transition riser
   (`playCatsTransitionSound`, ducks the waltz), letter transition riser
   (`playLetterTransition`). Music starts on the first user
   gesture, plays indefinitely and has no mute button. The letter is the last
