@@ -23,9 +23,9 @@ const MINI_STEP = MINI_BEAT / 2; // восьмая, 0.25 с
 const LETTER_BEAT = 60 / 60;     // 60 BPM, 1 с — письмо: нежно и медленно
 const LETTER_STEP = LETTER_BEAT / 2; // половинная доля, 0.5 с
 
-// --- Котики: свои волшебные 4/4, 75 BPM (10 тактов ровно в 32 с) ---
-const CATS_BEAT = 60 / 75;      // 0.8 с
-const CATS_BAR = CATS_BEAT * 4; // 3.2 с
+// --- Котики: своя поздравительная тема 4/4, 90 BPM (12 тактов в 32 с) ---
+const CATS_BEAT = 60 / 90;      // 0.667 с
+const CATS_BAR = CATS_BEAT * 4; // 2.667 с
 
 // Гармония по тактам: Am – Dm – G – C – F – Dm – E – Am (дважды)
 const PROGRESSION = [
@@ -77,53 +77,52 @@ const MELODY_NOTES = [
   [15, 0, 880.00, 3],                                          // A5 (весь такт)
 ];
 
-// --- Котики: волшебная вариация на шахматную тему ---
-// Гармония: Am – F – C – G – Am – F – Dm – E7 – Am – E7 (10 тактов)
-const CATS_PROGRESSION = ['Am', 'F', 'C', 'G', 'Am', 'F', 'Dm', 'E7', 'Am', 'E7'];
+// --- Котики: своя поздравительная тема в до-мажоре ---
+// Гармония: C – G – Am – F – C – G – F – C – Am – F – G – C (12 тактов)
+const CATS_PROGRESSION = ['C', 'G', 'Am', 'F', 'C', 'G', 'F', 'C', 'Am', 'F', 'G', 'C'];
 
-// Сказочные созвучия: Fmaj7, Cadd9, Dm7, E7
+// Светлые мажорные созвучия
 const CHORDS_CATS = {
-  Am:  [220.00, 261.63, 329.63],          // A3 C4 E4
-  F:   [174.61, 220.00, 261.63, 329.63],  // F3 A3 C4 E4
-  C:   [196.00, 261.63, 329.63, 392.00],  // G3 C4 E4 G4
-  G:   [196.00, 246.94, 293.66, 392.00],  // G3 B3 D4 G4
-  Dm:  [220.00, 261.63, 293.66, 349.23],  // A3 C4 D4 F4
-  E7:  [207.65, 246.94, 293.66, 329.63],  // G#3 B3 D4 E4
+  C:  [261.63, 329.63, 392.00], // C4 E4 G4
+  G:  [196.00, 246.94, 293.66], // G3 B3 D4
+  Am: [220.00, 261.63, 329.63], // A3 C4 E4
+  F:  [174.61, 220.00, 261.63], // F3 A3 C4
 };
 
 const CATS_ROOTS = {
-  Am: 110.00, // A2
-  F:  87.31,  // F2
   C:  130.81, // C3
   G:  98.00,  // G2
-  Dm: 146.83, // D3
-  E7: 82.41,  // E2
+  Am: 110.00, // A2
+  F:  87.31,  // F2
 };
 
 // Мелодия котиков: [такт, доля, частота, длительность в долях]
 const MELODY_CATS = [
-  // Фраза 1 (Am – F – C – G)
-  [0, 0, 659.25, 1], [0, 1, 880.00, 1], [0, 2, 1046.50, 1], [0, 3, 987.77, 0.5], [0, 3.5, 880.00, 0.5],
-  [1, 0, 880.00, 1], [1, 1, 1046.50, 1], [1, 2, 880.00, 1.5], [1, 3.5, 698.46, 0.5],
-  [2, 0, 783.99, 1], [2, 1, 659.25, 1], [2, 2, 783.99, 1], [2, 3, 1046.50, 1],
-  [3, 0, 1174.66, 1], [3, 1, 987.77, 1], [3, 2, 783.99, 2],
-  // Фраза 2 (Am – F – Dm – E7)
-  [4, 0, 659.25, 1], [4, 1, 880.00, 1], [4, 2, 1046.50, 1], [4, 3, 987.77, 1],
-  [5, 0, 880.00, 1], [5, 1, 1046.50, 1], [5, 2, 880.00, 2],
-  [6, 0, 1174.66, 1], [6, 1, 880.00, 1], [6, 2, 698.46, 1], [6, 3, 587.33, 1],
-  [7, 0, 659.25, 1], [7, 1, 830.61, 1], [7, 2, 987.77, 1], [7, 3, 1174.66, 1],
-  // Фраза 3 — возвращение (Am – E7)
-  [8, 0, 1046.50, 1], [8, 1, 880.00, 1], [8, 2, 659.25, 2],
-  [9, 0, 987.77, 1], [9, 1, 830.61, 1], [9, 2, 659.25, 2],
+  // Фраза 1 (C – G – Am – F)
+  [0, 0, 659.25, 1], [0, 1, 783.99, 1], [0, 2, 1046.50, 2],              // E5 G5 C6
+  [1, 0, 1174.66, 1], [1, 1, 987.77, 1], [1, 2, 783.99, 1], [1, 3, 587.33, 1],  // D6 B5 G5 D5
+  [2, 0, 659.25, 1], [2, 1, 880.00, 1], [2, 2, 1046.50, 1], [2, 3, 880.00, 1],  // E5 A5 C6 A5
+  [3, 0, 698.46, 1], [3, 1, 880.00, 1], [3, 2, 1046.50, 2],              // F5 A5 C6
+  // Фраза 2 (C – G – F – C) — с подъёмом
+  [4, 0, 659.25, 1], [4, 1, 783.99, 1], [4, 2, 1046.50, 1], [4, 3, 1318.51, 1], // E5 G5 C6 E6
+  [5, 0, 1174.66, 1], [5, 1, 987.77, 1], [5, 2, 1174.66, 1], [5, 3, 783.99, 1], // D6 B5 D6 G5
+  [6, 0, 880.00, 1], [6, 1, 1046.50, 1], [6, 2, 880.00, 2],              // A5 C6 A5
+  [7, 0, 783.99, 1], [7, 1, 659.25, 1], [7, 2, 523.25, 2],               // G5 E5 C5
+  // Фраза 3 — праздничное завершение (Am – F – G – C)
+  [8, 0, 659.25, 1], [8, 1, 880.00, 1], [8, 2, 659.25, 1], [8, 3, 523.25, 1],  // E5 A5 E5 C5
+  [9, 0, 698.46, 1], [9, 1, 880.00, 1], [9, 2, 1046.50, 2],              // F5 A5 C6
+  [10, 0, 1174.66, 1], [10, 1, 987.77, 1], [10, 2, 783.99, 1], [10, 3, 987.77, 1], // D6 B5 G5 B5
+  [11, 0, 1046.50, 1], [11, 1, 1318.51, 1], [11, 2, 1046.50, 2],         // C6 E6 C6
 ];
 
 // Вариация второй половины (для чётных проходов)
 const MELODY_CATS_B = [
-  [5, 0, 1046.50, 1], [5, 1, 880.00, 1], [5, 2, 698.46, 2],
-  [6, 0, 880.00, 1], [6, 1, 698.46, 1], [6, 2, 587.33, 2],
-  [7, 0, 659.25, 1], [7, 1, 830.61, 1], [7, 2, 987.77, 2],
-  [8, 0, 880.00, 1], [8, 1, 1046.50, 1], [8, 2, 1318.51, 1], [8, 3, 1046.50, 1],
-  [9, 0, 987.77, 2], [9, 2, 659.25, 2],
+  [6, 0, 1046.50, 1], [6, 1, 880.00, 1], [6, 2, 698.46, 2],   // C6 A5 F5
+  [7, 0, 783.99, 2], [7, 2, 523.25, 2],                       // G5 C5
+  [8, 0, 880.00, 1], [8, 1, 659.25, 1], [8, 2, 523.25, 2],    // A5 E5 C5
+  [9, 0, 880.00, 2], [9, 2, 698.46, 2],                       // A5 F5
+  [10, 0, 987.77, 1], [10, 1, 783.99, 1], [10, 2, 587.33, 2], // B5 G5 D5
+  [11, 0, 1046.50, 1], [11, 1, 783.99, 1], [11, 2, 523.25, 2], // C6 G5 C5
 ];
 
 // Слои трека. Ноты: t — смещение внутри проигрыша, freq (Гц), dur (сек),
@@ -260,7 +259,7 @@ for (let g = 0; g < PROGRESSION.length / 2; g++) {
   LAYERS.leadSoft.push({ t: start + 2 * LETTER_BEAT, freq: tones[1] * 2, dur: 1.9, type: 'sine', gain: 0.035, attack: 0.8 });
 }
 
-// --- Котики: волшебный аккомпанемент 4/4, 75 BPM ---
+// --- Котики: поздравительный аккомпанемент 4/4, 90 BPM ---
 CATS_PROGRESSION.forEach((chord, bar) => {
   const start = bar * CATS_BAR;
   const tones = CHORDS_CATS[chord];
@@ -344,7 +343,7 @@ CATS_PROGRESSION.forEach((chord, bar) => {
 
 // Котики: спокойная вторая половина мелодии для чётных проходов
 VARIANTS.melodyCats = LAYERS.melodyCats
-  .filter((note) => note.t < 5 * CATS_BAR)
+  .filter((note) => note.t < 6 * CATS_BAR)
   .concat(MELODY_CATS_B.map(([bar, beat, freq, beats]) => ({
     t: bar * CATS_BAR + beat * CATS_BEAT,
     freq: freq,
@@ -492,6 +491,59 @@ function playCheckmateChime() {
   setTimeout(() => {
     try { bus.disconnect(); } catch (e) { /* уже отключена */ }
   }, 2000);
+}
+
+// MUZ-6: праздничный перезвон в момент появления поздравления
+function playGreetingChime() {
+  if (!audioContext) return;
+  if (audioContext.state === 'suspended') audioContext.resume();
+
+  const now = audioContext.currentTime + 0.02;
+  const bus = audioContext.createGain();
+  bus.gain.setValueAtTime(0.9, now);
+  bus.connect(audioContext.destination);
+
+  // Восходящее арпеджио до-мажор
+  [523.25, 659.25, 783.99, 1046.50, 1318.51].forEach((freq, i) => {
+    const t = now + i * 0.09;
+    const osc = audioContext.createOscillator();
+    const noteGain = audioContext.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+
+    noteGain.gain.setValueAtTime(0.0001, t);
+    noteGain.gain.linearRampToValueAtTime(0.09, t + 0.01);
+    noteGain.gain.exponentialRampToValueAtTime(0.0001, t + 1.0);
+
+    osc.connect(noteGain);
+    noteGain.connect(bus);
+    osc.start(t);
+    osc.stop(t + 1.1);
+  });
+
+  // Финальный «та-да»: аккорд до-мажор
+  const chordAt = now + 5 * 0.09 + 0.05;
+  [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
+    const osc = audioContext.createOscillator();
+    const noteGain = audioContext.createGain();
+
+    osc.type = i === 0 ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(freq, chordAt);
+
+    noteGain.gain.setValueAtTime(0.0001, chordAt);
+    noteGain.gain.linearRampToValueAtTime(0.08, chordAt + 0.02);
+    noteGain.gain.exponentialRampToValueAtTime(0.0001, chordAt + 1.6);
+
+    osc.connect(noteGain);
+    noteGain.connect(bus);
+    osc.start(chordAt);
+    osc.stop(chordAt + 1.7);
+  });
+
+  setTimeout(() => {
+    try { bus.disconnect(); } catch (e) { /* уже отключена */ }
+  }, 2500);
 }
 
 // MINI-1: восходящая гамма в момент, когда открывается финиш

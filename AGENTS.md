@@ -43,11 +43,12 @@ are out of scope: mobile/tablet adaptivity is not required.
 - Music is synthesized with the Web Audio API: one seamless 32s waltz loop
   (`LAYERS`) whose layers fade in and out per scene (`SCENES`); there are no
   audio files. Each scene has its own internal tempo inside the same loop
-  (chess 90 BPM 3/4; cats 4/4 75 BPM with its own fairy-tale theme; minigame
-  ~120 BPM; letter ~60 BPM).
-  One-shots: checkmate chime (`playCheckmateChime`), finish fanfare/chord,
-  cats transition rumble (`playCatsTransitionSound`, ducks the waltz), letter
-  transition riser (`playLetterTransition`). Music starts on the first user
+  (chess 90 BPM 3/4; cats 4/4 90 BPM with its own celebratory C-major theme;
+  minigame ~120 BPM; letter ~60 BPM).
+  One-shots: checkmate chime (`playCheckmateChime`), greeting chime
+  (`playGreetingChime`), finish fanfare/chord, cats transition rumble
+  (`playCatsTransitionSound`, ducks the waltz), letter transition riser
+  (`playLetterTransition`). Music starts on the first user
   gesture, plays indefinitely and has no mute button. The letter is the last
   scene, so no fade-out is needed.
 

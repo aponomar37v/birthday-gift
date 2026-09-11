@@ -358,6 +358,8 @@ function showCatsWithStarAssembly() {
       greetingTimer = null;
       if (viewedCats.size >= totalCats) return;
       if (greetingEl) greetingEl.classList.add('cats-layer__greeting--visible');
+      // MUZ-6: праздничный перезвон вместе с появлением поздравления
+      playGreetingChime();
     }, 2000);
   }
 
