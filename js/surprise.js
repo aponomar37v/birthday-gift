@@ -462,7 +462,6 @@ function showCatsWithStarAssembly() {
           const catEl = catElements[catIndex];
           catEl.style.visibility = 'visible';
           catEl.style.opacity = '1';
-          catEl.style.transform = 'translateY(0) scale(1)';
 
           // KOT: прыжок из звезды — приземление с отскоком
           catEl.classList.add('cat--landing');

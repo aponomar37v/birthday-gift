@@ -520,22 +520,23 @@ body::before {
   left: auto;
   right: auto;
   bottom: auto;
-  transform: translateY(10px) scale(0.9);
   transform-origin: bottom center;
-  transition: opacity 0.8s ease, transform 0.8s ease;
+  transition: opacity 0.4s ease, transform 0.3s ease;
   opacity: 0;
 }
 
-/* Появление: прыжок из звезды с приземлением и отскоком */
+/* Появление: прыжок из звезды с приземлением и отскоком.
+   fill-mode both: 0% применяется до старта, 100% держится до снятия класса. */
 .cat--landing {
-  animation: catLand 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: catLand 1.05s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes catLand {
-  0%   { transform: translateY(30px) scale(0.2); opacity: 0; }
-  35%  { transform: translateY(-30px) scale(1.12); opacity: 1; }
-  55%  { transform: translateY(0) scale(1.18, 0.82); }
-  72%  { transform: translateY(-10px) scale(0.96, 1.04); }
+  0%   { transform: translateY(40px) scale(0.15); opacity: 0; }
+  30%  { transform: translateY(-34px) scale(1.14); opacity: 1; }
+  48%  { transform: translateY(0) scale(1.22, 0.78); }
+  64%  { transform: translateY(-14px) scale(0.94, 1.06); }
+  80%  { transform: translateY(0) scale(1.06, 0.96); }
   100% { transform: translateY(0) scale(1); }
 }
 
@@ -782,7 +783,7 @@ body::before {
   height: 14px;
   border-radius: 50%;
   transform-origin: left center;
-  animation: catTailWag 1.5s ease-in-out infinite;
+  animation: catTailWag 1.2s ease-in-out infinite;
 }
 
 /* Пушистые бугорки по всей длине хвоста */
@@ -1441,8 +1442,8 @@ body::before {
 }
 
 @keyframes catSway {
-  0%, 100% { transform: rotate(-2deg); }
-  50% { transform: rotate(2deg); }
+  0%, 100% { transform: rotate(-3deg) scale(1); }
+  50% { transform: rotate(3deg) scale(1.025); }
 }
 
 @keyframes catBlink {
@@ -1451,8 +1452,8 @@ body::before {
 }
 
 @keyframes catTailWag {
-  0%, 100% { transform: rotate(-10deg); }
-  50% { transform: rotate(15deg); }
+  0%, 100% { transform: rotate(-14deg); }
+  50% { transform: rotate(18deg); }
 }
 
 @keyframes blink {
