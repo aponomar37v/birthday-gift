@@ -417,31 +417,35 @@ function minigameWin() {
   // 5.4: празднование финиша
   showFinishCelebration();
 
-  // MINI-2: захватывающий переход к письму — крешендо ~4 с,
-  // белая вспышка и низкий удар в кульминации, письмо выступает из белого
-  const TRANSITION = 4000;
-  playLetterTransition(TRANSITION / 1000);
+  // MINI-2: плавный переход к письму — крешендо, мягкая белая вспышка,
+  // пауза-интрига и медленное проявление письма из белого
+  const RISER = 5000;     // крешендо-ризер и низкий удар в кульминации
+  const FLASH_IN = 900;   // вспышка плавно набирает яркость к кульминации
+  const FLASH_HOLD = 1000; // держим белое — пауза-интрига
+  playLetterTransition(RISER / 1000);
 
-  setTimeout(() => {
-    showWhiteFlash();
-    showLetter();
-  }, TRANSITION - 500);
+  setTimeout(() => showWhiteFlash(FLASH_IN, FLASH_HOLD), RISER - FLASH_IN);
 
-  setTimeout(() => {
-    cleanupMinigame();
-  }, TRANSITION + 500);
+  // Письмо проявляется только после паузы
+  setTimeout(() => showLetter(), RISER + FLASH_HOLD);
+
+  setTimeout(() => cleanupMinigame(), RISER + FLASH_HOLD + 500);
 }
 
-// MINI-2: белая вспышка, из которой проявляется письмо
-function showWhiteFlash() {
+// MINI-2: мягкая белая вспышка с паузой, из которой проявляется письмо
+function showWhiteFlash(fadeMs, holdMs) {
   const flash = document.createElement('div');
   flash.className = 'letter-flash';
+  flash.style.transition = `opacity ${fadeMs}ms ease`;
   document.body.appendChild(flash);
   requestAnimationFrame(() => flash.classList.add('letter-flash--visible'));
 
-  // Пик белого — в кульминации, затем растворяем, открывая письмо
-  setTimeout(() => flash.classList.remove('letter-flash--visible'), 500);
-  setTimeout(() => flash.remove(), 1800);
+  // Пик белого держим, затем плавно растворяем, открывая письмо
+  setTimeout(() => {
+    flash.style.transition = `opacity ${fadeMs}ms ease`;
+    flash.classList.remove('letter-flash--visible');
+  }, fadeMs + holdMs);
+  setTimeout(() => flash.remove(), fadeMs + holdMs + fadeMs + 400);
 }
 
 function resetMinigame() {
