@@ -1,4 +1,4 @@
-// ===== Музыка: один непрерывный трек со слоями по сценам (3.1 + 3.2 + 5.7) =====
+// ===== Музыка: сказочный вальс со слоями по сценам (MUZ-1) =====
 let audioContext = null;
 let musicGainNode = null;    // мастер-громкость
 let musicLoopTimer = null;   // таймер постановки следующего проигрыша
@@ -9,83 +9,128 @@ let musicStarted = false;
 let layerGains = {};         // слой -> GainNode (включает/выключает слой)
 let loopStartTime = 0;       // время начала текущего проигрыша (audio time)
 
-// Длина одного проигрыша трека в секундах
-const LOOP_LEN = 12.8;
+// --- Размер вальса: 3/4, ~90 BPM, 16 тактов (~32 с) ---
+const BPM = 90;
+const BEAT = 60 / BPM;          // длительность доли, ~0.667 с
+const BAR = BEAT * 3;           // такт 3/4, 2 с
+const BARS = 16;
+const LOOP_LEN = BAR * BARS;    // ~32 с
+
+// Гармония по тактам: Am – Dm – G – C – F – Dm – E – Am (дважды)
+const PROGRESSION = [
+  'Am', 'Dm', 'G', 'C', 'F', 'Dm', 'E', 'Am',
+  'Am', 'Dm', 'G', 'C', 'F', 'Dm', 'E', 'Am',
+];
+
+// Аккорды (струнный пэд) — регистр A3
+const CHORDS = {
+  Am: [220.00, 261.63, 329.63], // A3 C4 E4
+  Dm: [293.66, 349.23, 440.00], // D4 F4 A4
+  G:  [246.94, 293.66, 392.00], // B3 D4 G4
+  C:  [261.63, 329.63, 392.00], // C4 E4 G4
+  F:  [220.00, 261.63, 349.23], // A3 C4 F4
+  E:  [246.94, 329.63, 415.30], // B3 E4 G#4
+};
+
+// Бас — тоника аккорда
+const BASS_NOTES = {
+  Am: 110.00, // A2
+  Dm: 146.83, // D3
+  G:  98.00,  // G2
+  C:  130.81, // C3
+  F:  87.31,  // F2
+  E:  82.41,  // E2
+};
+
+// Мелодия шкатулки: [такт, доля, частота, длительность в долях]
+const MELODY_NOTES = [
+  // Фраза 1 (Am – Dm – G – C)
+  [0, 0, 659.25, 1], [0, 1, 880.00, 1], [0, 2, 1046.50, 1],   // E5 A5 C6
+  [1, 0, 1174.66, 1], [1, 1, 880.00, 1], [1, 2, 698.46, 1],   // D6 A5 F5
+  [2, 0, 587.33, 1], [2, 1, 783.99, 1], [2, 2, 987.77, 1],    // D5 G5 B5
+  [3, 0, 1046.50, 1], [3, 1, 783.99, 1], [3, 2, 659.25, 1],   // C6 G5 E5
+  // Фраза 2 (F – Dm – E – Am)
+  [4, 0, 698.46, 1], [4, 1, 880.00, 1], [4, 2, 1046.50, 1],   // F5 A5 C6
+  [5, 0, 1174.66, 1], [5, 1, 880.00, 1], [5, 2, 698.46, 1],   // D6 A5 F5
+  [6, 0, 659.25, 1], [6, 1, 830.61, 1], [6, 2, 987.77, 1],    // E5 G#5 B5
+  [7, 0, 880.00, 2], [7, 2, 659.25, 1],                       // A5 (полторы доли) E5
+  // Фраза 3 — на октаву выше
+  [8, 0, 880.00, 1], [8, 1, 1046.50, 1], [8, 2, 1318.51, 1],  // A5 C6 E6
+  [9, 0, 1174.66, 1], [9, 1, 1396.91, 1], [9, 2, 1760.00, 1], // D6 F6 A6
+  [10, 0, 987.77, 1], [10, 1, 1174.66, 1], [10, 2, 1567.98, 1], // B5 D6 G6
+  [11, 0, 1046.50, 1], [11, 1, 1318.51, 1], [11, 2, 1567.98, 1], // C6 E6 G6
+  // Фраза 4 — возвращение домой
+  [12, 0, 1396.91, 1], [12, 1, 1046.50, 1], [12, 2, 880.00, 1], // F6 C6 A5
+  [13, 0, 1174.66, 1], [13, 1, 880.00, 1], [13, 2, 698.46, 1],  // D6 A5 F5
+  [14, 0, 659.25, 1], [14, 1, 830.61, 1], [14, 2, 987.77, 1],   // E5 G#5 B5
+  [15, 0, 880.00, 3],                                          // A5 (весь такт)
+];
 
 // Слои трека. Ноты: t — смещение внутри проигрыша, freq (Гц), dur (сек),
-// type (форма волны), gain (громкость ноты).
+// type (форма волны), gain (громкость ноты), attack (сек, по желанию).
 const LAYERS = {
-  // Единая мелодия — звучит всегда
-  melody: [
-    { t: 0.0, freq: 220.00, dur: 1.6 }, // A3
-    { t: 1.6, freq: 261.63, dur: 1.6 }, // C4
-    { t: 3.2, freq: 329.63, dur: 1.6 }, // E4
-    { t: 4.8, freq: 293.66, dur: 1.6 }, // D4
-    { t: 6.4, freq: 261.63, dur: 1.6 }, // C4
-    { t: 8.0, freq: 329.63, dur: 1.6 }, // E4
-    { t: 9.6, freq: 220.00, dur: 1.6 }, // A3
-    { t: 11.2, freq: 196.00, dur: 1.6 }, // G3
-  ],
-  // Низкий пэд — основа, звучит всегда (Am → F → C → G)
-  pad: [
-    { t: 0.0, freq: 110.00, dur: 3.2, gain: 0.14 }, // A2
-    { t: 3.2, freq: 87.31, dur: 3.2, gain: 0.14 },  // F2
-    { t: 6.4, freq: 130.81, dur: 3.2, gain: 0.14 }, // C3
-    { t: 9.6, freq: 98.00, dur: 3.2, gain: 0.14 },  // G2
-  ],
-  // Арпеджио — добавляется у котиков
-  arp: [
-    { t: 0.0, freq: 220.00, dur: 0.4, type: 'triangle', gain: 0.12 }, // A3
-    { t: 0.8, freq: 261.63, dur: 0.4, type: 'triangle', gain: 0.12 }, // C4
-    { t: 1.6, freq: 329.63, dur: 0.4, type: 'triangle', gain: 0.12 }, // E4
-    { t: 2.4, freq: 440.00, dur: 0.4, type: 'triangle', gain: 0.12 }, // A4
-    { t: 3.2, freq: 174.61, dur: 0.4, type: 'triangle', gain: 0.12 }, // F3
-    { t: 4.0, freq: 220.00, dur: 0.4, type: 'triangle', gain: 0.12 }, // A3
-    { t: 4.8, freq: 261.63, dur: 0.4, type: 'triangle', gain: 0.12 }, // C4
-    { t: 5.6, freq: 349.23, dur: 0.4, type: 'triangle', gain: 0.12 }, // F4
-    { t: 6.4, freq: 261.63, dur: 0.4, type: 'triangle', gain: 0.12 }, // C4
-    { t: 7.2, freq: 329.63, dur: 0.4, type: 'triangle', gain: 0.12 }, // E4
-    { t: 8.0, freq: 392.00, dur: 0.4, type: 'triangle', gain: 0.12 }, // G4
-    { t: 8.8, freq: 523.25, dur: 0.4, type: 'triangle', gain: 0.12 }, // C5
-    { t: 9.6, freq: 196.00, dur: 0.4, type: 'triangle', gain: 0.12 }, // G3
-    { t: 10.4, freq: 246.94, dur: 0.4, type: 'triangle', gain: 0.12 }, // B3
-    { t: 11.2, freq: 293.66, dur: 0.4, type: 'triangle', gain: 0.12 }, // D4
-    { t: 12.0, freq: 392.00, dur: 0.4, type: 'triangle', gain: 0.12 }, // G4
-  ],
-  // Ритм-пульс — добавляется в мини-игре
-  rhythm: [
-    { t: 0.0, freq: 130.81, dur: 0.12, type: 'square', gain: 0.07 }, // C3
-    { t: 0.8, freq: 98.00, dur: 0.12, type: 'square', gain: 0.07 },  // G2
-    { t: 1.6, freq: 130.81, dur: 0.12, type: 'square', gain: 0.07 }, // C3
-    { t: 2.4, freq: 98.00, dur: 0.12, type: 'square', gain: 0.07 },  // G2
-    { t: 3.2, freq: 130.81, dur: 0.12, type: 'square', gain: 0.07 }, // C3
-    { t: 4.0, freq: 98.00, dur: 0.12, type: 'square', gain: 0.07 },  // G2
-    { t: 4.8, freq: 130.81, dur: 0.12, type: 'square', gain: 0.07 }, // C3
-    { t: 5.6, freq: 98.00, dur: 0.12, type: 'square', gain: 0.07 },  // G2
-    { t: 6.4, freq: 130.81, dur: 0.12, type: 'square', gain: 0.07 }, // C3
-    { t: 7.2, freq: 98.00, dur: 0.12, type: 'square', gain: 0.07 },  // G2
-    { t: 8.0, freq: 130.81, dur: 0.12, type: 'square', gain: 0.07 }, // C3
-    { t: 8.8, freq: 98.00, dur: 0.12, type: 'square', gain: 0.07 },  // G2
-    { t: 9.6, freq: 130.81, dur: 0.12, type: 'square', gain: 0.07 }, // C3
-    { t: 10.4, freq: 98.00, dur: 0.12, type: 'square', gain: 0.07 }, // G2
-    { t: 11.2, freq: 130.81, dur: 0.12, type: 'square', gain: 0.07 }, // C3
-    { t: 12.0, freq: 98.00, dur: 0.12, type: 'square', gain: 0.07 }, // G2
-  ],
-  // Мягкая гармония — добавляется в письме
-  harmony: [
-    { t: 0.0, freq: 329.63, dur: 3.2, gain: 0.10 }, // E4
-    { t: 3.2, freq: 349.23, dur: 3.2, gain: 0.10 }, // F4
-    { t: 6.4, freq: 392.00, dur: 3.2, gain: 0.10 }, // G4
-    { t: 9.6, freq: 246.94, dur: 3.2, gain: 0.10 }, // B3
-  ],
+  // Музыкальная шкатулка — ведущая мелодия
+  melody: MELODY_NOTES.map(([bar, beat, freq, beats]) => ({
+    t: bar * BAR + beat * BEAT,
+    freq: freq,
+    dur: Math.max(0.5, beats * BEAT * 0.95),
+    type: 'triangle',
+    gain: 0.12,
+    attack: 0.01,
+  })),
+
+  // Струнный пэд — мягкая гармоническая основа
+  pad: [],
+
+  // Бас — тоника на первую долю («раз»)
+  bass: [],
+
+  // Арфа — добавляется у котиков
+  harp: [],
+
+  // Колокольчики — добавляются в мини-игре
+  bells: [],
+
+  // Тёплые струнные — добавляются в письме
+  strings: [],
 };
+
+// Собираем аккомпанемент по тактам: пэд, бас, арфа, колокольчики, струнные
+PROGRESSION.forEach((chord, bar) => {
+  const start = bar * BAR;
+  const tones = CHORDS[chord];
+
+  // Струнный пэд — выдержанный аккорд на весь такт
+  tones.forEach((freq) => {
+    LAYERS.pad.push({ t: start, freq: freq, dur: BAR * 0.98, type: 'sine', gain: 0.05, attack: 0.45 });
+  });
+
+  // Бас — тоника на «раз»
+  LAYERS.bass.push({ t: start, freq: BASS_NOTES[chord], dur: BAR * 0.9, type: 'sine', gain: 0.16, attack: 0.02 });
+
+  // Арфа (котики) — восходящее арпеджио на октаву выше
+  const arpNotes = [tones[0], tones[1], tones[2], tones[0] * 2, tones[1] * 2, tones[2] * 2];
+  arpNotes.forEach((freq, i) => {
+    LAYERS.harp.push({ t: start + i * (BEAT / 2), freq: freq, dur: 0.32, type: 'triangle', gain: 0.07, attack: 0.01 });
+  });
+
+  // Колокольчики (мини-игра) — редкие высокие ноты на «раз» и «три»
+  [0, 2].forEach((beat) => {
+    LAYERS.bells.push({ t: start + beat * BEAT, freq: tones[2] * 2, dur: 1.4, type: 'sine', gain: 0.05, attack: 0.01 });
+  });
+
+  // Тёплые струнные (письмо) — аккорд с медленным нарастанием
+  tones.forEach((freq) => {
+    LAYERS.strings.push({ t: start, freq: freq, dur: BAR * 1.02, type: 'triangle', gain: 0.045, attack: 0.7 });
+  });
+});
 
 // Сцена -> активные слои
 const SCENES = {
-  chess: ['melody', 'pad'],
-  cats: ['melody', 'pad', 'arp'],
-  minigame: ['melody', 'pad', 'rhythm'],
-  letter: ['melody', 'pad', 'harmony'],
+  chess: ['melody', 'pad', 'bass'],
+  cats: ['melody', 'pad', 'bass', 'harp'],
+  minigame: ['melody', 'pad', 'bass', 'bells'],
+  letter: ['melody', 'pad', 'bass', 'strings'],
 };
 
 // Планирует одну ноту на шине слоя
@@ -95,7 +140,7 @@ function scheduleNote(note, time, destination) {
   const osc = audioContext.createOscillator();
   const noteGain = audioContext.createGain();
   const level = note.gain != null ? note.gain : 0.22;
-  const attack = Math.min(0.08, note.dur * 0.2);
+  const attack = note.attack != null ? note.attack : Math.min(0.08, note.dur * 0.2);
 
   osc.type = note.type || 'sine';
   osc.frequency.setValueAtTime(note.freq, time);
