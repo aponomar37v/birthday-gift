@@ -2,7 +2,7 @@
 let audioContext = null;
 let musicGainNode = null;    // мастер-громкость
 let musicLoopTimer = null;   // таймер постановки следующего проигрыша
-let activeOscillators = [];  // ноты, которые ещё звучат
+let activeOscillators = new Set();  // ноты, которые ещё звучат
 let currentTheme = null;     // сцена, которая играет сейчас
 let pendingTheme = 'chess';  // сцена для запуска (до первого жеста)
 let musicStarted = false;
@@ -220,11 +220,8 @@ function scheduleNote(note, time, destination) {
   osc.start(time);
   osc.stop(time + note.dur + 0.02);
 
-  activeOscillators.push(osc);
-  osc.onended = () => {
-    const i = activeOscillators.indexOf(osc);
-    if (i !== -1) activeOscillators.splice(i, 1);
-  };
+  activeOscillators.add(osc);
+  osc.onended = () => activeOscillators.delete(osc);
 }
 
 // Планирует один проигрыш всего трека (все слои) от времени start

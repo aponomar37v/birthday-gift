@@ -207,10 +207,10 @@ function renderCat() {
 }
 
 function shrinkRect(rect, factor) {
-  const width = rect.width * factor;
-  const height = rect.height * factor;
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
+  const width = (rect.right - rect.left) * factor;
+  const height = (rect.bottom - rect.top) * factor;
+  const cx = (rect.left + rect.right) / 2;
+  const cy = (rect.top + rect.bottom) / 2;
   return {
     left: cx - width / 2,
     right: cx + width / 2,
@@ -219,16 +219,62 @@ function shrinkRect(rect, factor) {
   };
 }
 
-function checkCollisions() {
-  const cat = document.getElementById('obstacleCat');
-  const track = document.getElementById('obstacleGameTrack');
-  if (!cat || !track) return;
-
+// Геометрию сцены измеряем один раз, а не каждый кадр
+function ensureMinigameGeometry() {
   const state = minigameState;
-  const catRect = shrinkRect(cat.getBoundingClientRect(), 0.6);
+  if (!state || state.trackRect) return;
+
+  const track = document.getElementById('obstacleGameTrack');
+  const cat = document.getElementById('obstacleCat');
+  if (!track || !cat) return;
+
+  const trackRect = track.getBoundingClientRect();
+  const catRect = cat.getBoundingClientRect();
+
+  // Внутренняя область трека (без рамки 2px)
+  state.trackRect = {
+    left: trackRect.left + 2,
+    top: trackRect.top + 2,
+    width: trackRect.width - 4,
+    bottom: trackRect.bottom - 2,
+  };
+  // Базовый (непреобразованный) прямоугольник котика
+  state.catBase = {
+    left: catRect.left,
+    top: catRect.top,
+    width: catRect.width,
+    height: catRect.height,
+  };
+}
+
+function checkCollisions() {
+  const state = minigameState;
+  if (!state) return;
+
+  ensureMinigameGeometry();
+  const track = state.trackRect;
+  const base = state.catBase;
+  if (!track || !base) return;
+
+  // Прямоугольник котика с учётом прыжка (catY) и приседа (catScaleY)
+  const scaledHeight = base.height * state.catScaleY;
+  const centerY = base.top + base.height / 2 + state.catY;
+  const catRect = shrinkRect({
+    left: base.left,
+    right: base.left + base.width,
+    top: centerY - scaledHeight / 2,
+    bottom: centerY + scaledHeight / 2,
+  }, 0.6);
 
   for (const obs of state.obstacles) {
-    const obsRect = shrinkRect(obs.el.getBoundingClientRect(), 0.65);
+    const obsLeft = track.left + (obs.x / 100) * track.width;
+    const obsBottom = track.bottom - obs.bottomPx;
+    const obsRect = shrinkRect({
+      left: obsLeft,
+      right: obsLeft + obs.width,
+      top: obsBottom - obs.height,
+      bottom: obsBottom,
+    }, 0.65);
 
     // Горизонтальное пересечение
     const overlapX = catRect.right > obsRect.left && catRect.left < obsRect.right;
@@ -280,10 +326,14 @@ function spawnObstacle() {
   el.style.left = '105%';
   track.appendChild(el);
 
+  // Размеры снимаем один раз при появлении, а не каждый кадр
   minigameState.obstacles.push({
     x: 105,
     el: el,
     type: isGround ? 'ground' : 'air',
+    width: el.offsetWidth,
+    height: el.offsetHeight,
+    bottomPx: isGround ? 26 : 55,
   });
 }
 
@@ -334,20 +384,23 @@ function showFinishCelebration() {
   const items = ['♥', '✦', '★', '❤', '✧', '♡', '❋', '✿'];
   const colors = ['#ff6b9d', '#f5a623', '#8e9aaf', '#ffd700', '#ff9999', '#b3cde0'];
 
+  // Все конфетти добавляем одним фрагментом, разлёт — через animation-delay
+  const fragment = document.createDocumentFragment();
   for (let i = 0; i < 60; i++) {
-    setTimeout(() => {
-      const confetti = document.createElement('div');
-      confetti.classList.add('confetti');
-      confetti.textContent = items[Math.floor(Math.random() * items.length)];
-      confetti.style.left = Math.random() * 100 + '%';
-      confetti.style.fontSize = (1 + Math.random() * 1.5) + 'rem';
-      confetti.style.color = colors[Math.floor(Math.random() * colors.length)];
-      confetti.style.animationDuration = (2.5 + Math.random() * 2.5) + 's';
-      confetti.style.animationDelay = Math.random() * 0.4 + 's';
-      burst.appendChild(confetti);
-      setTimeout(() => confetti.remove(), 6000);
-    }, i * 35);
+    const confetti = document.createElement('div');
+    confetti.classList.add('confetti');
+    confetti.textContent = items[Math.floor(Math.random() * items.length)];
+    confetti.style.left = Math.random() * 100 + '%';
+    confetti.style.fontSize = (1 + Math.random() * 1.5) + 'rem';
+    confetti.style.color = colors[Math.floor(Math.random() * colors.length)];
+    confetti.style.animationDuration = (2.5 + Math.random() * 2.5) + 's';
+    confetti.style.animationDelay = (i * 0.035 + Math.random() * 0.4) + 's';
+    fragment.appendChild(confetti);
   }
+  burst.appendChild(fragment);
+
+  // Одна уборка вместо 60 таймеров
+  setTimeout(() => burst.remove(), 8000);
 }
 
 function minigameWin() {

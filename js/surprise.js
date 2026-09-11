@@ -425,8 +425,8 @@ function showCatsWithStarAssembly() {
     catPositions.forEach((targetPos, catIndex) => {
       // Задержка между сборкой котиков
       setTimeout(() => {
-        const starCount = 25 + Math.floor(Math.random() * 10);
-        const stars = [];
+        const starCount = 14 + Math.floor(Math.random() * 6);
+        const fragment = document.createDocumentFragment();
 
         for (let i = 0; i < starCount; i++) {
           const star = document.createElement('div');
@@ -435,59 +435,24 @@ function showCatsWithStarAssembly() {
           // Начальная позиция — случайная на экране (из неба)
           const startX = Math.random() * window.innerWidth;
           const startY = Math.random() * window.innerHeight * 0.7;
+          const endX = targetPos.x + (Math.random() - 0.5) * 30;
+          const endY = targetPos.y + (Math.random() - 0.5) * 30;
 
-          star.style.cssText = `
-            position: fixed;
-            left: ${startX}px;
-            top: ${startY}px;
-            width: ${3 + Math.random() * 4}px;
-            height: ${3 + Math.random() * 4}px;
-            background: white;
-            border-radius: 50%;
-            box-shadow: 0 0 6px #fff, 0 0 12px rgba(255, 215, 0, 0.6);
-            pointer-events: none;
-            z-index: 1001;
-            opacity: 0;
-          `;
-          assemblyContainer.appendChild(star);
-          stars.push(star);
+          star.style.left = startX + 'px';
+          star.style.top = startY + 'px';
+          star.style.width = (3 + Math.random() * 4) + 'px';
+          star.style.height = star.style.width;
+          // Смещение к котику анимируется силами CSS
+          star.style.setProperty('--dx', (endX - startX) + 'px');
+          star.style.setProperty('--dy', (endY - startY) + 'px');
+          star.style.animationDuration = (1500 + Math.random() * 800) + 'ms';
+          star.style.animationDelay = (Math.random() * 400) + 'ms';
+          star.addEventListener('animationend', () => star.remove(), { once: true });
 
-          // Спиральная анимация к цели
-          const spiralOffset = (Math.random() - 0.5) * 60;
-          const duration = 1500 + Math.random() * 800;
-          const delay = Math.random() * 400;
-
-          requestAnimationFrame(() => {
-            star.style.transition = `all ${duration}ms cubic-bezier(0.4, 0, 0.2, 1)`;
-            star.style.transitionDelay = `${delay}ms`;
-            star.style.opacity = '1';
-
-            // Промежуточная точка — спираль
-            const midX = targetPos.x + spiralOffset;
-            const midY = targetPos.y - 50 - Math.random() * 80;
-
-            setTimeout(() => {
-              star.style.left = `${midX}px`;
-              star.style.top = `${midY}px`;
-              star.style.opacity = '0.8';
-
-              // Финальная позиция — в точке котика
-              setTimeout(() => {
-                star.style.left = `${targetPos.x + (Math.random() - 0.5) * 30}px`;
-                star.style.top = `${targetPos.y + (Math.random() - 0.5) * 30}px`;
-                star.style.transform = 'scale(0.5)';
-                star.style.opacity = '0.6';
-              }, duration * 0.5);
-            }, delay);
-          });
-
-          // Удаляем звезду после завершения анимации
-          setTimeout(() => {
-            star.style.transition = 'opacity 0.3s ease';
-            star.style.opacity = '0';
-            setTimeout(() => star.remove(), 300);
-          }, delay + duration + 500);
+          fragment.appendChild(star);
         }
+
+        assemblyContainer.appendChild(fragment);
 
         // После того как звёзды полностью собрались и исчезли — показываем котика
         // Звёзды: delay(до 400) + duration(1500-2300) + финальная пауза(500) ≈ 2400-3200ms

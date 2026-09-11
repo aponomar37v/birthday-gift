@@ -570,7 +570,24 @@ body::before {
 }
 
 .assembly-star {
-  will-change: transform, left, top, opacity;
+  position: fixed;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 6px #fff, 0 0 12px rgba(255, 215, 0, 0.6);
+  pointer-events: none;
+  z-index: 1001;
+  opacity: 0;
+  animation-name: assemblyStarFly;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes assemblyStarFly {
+  0% { opacity: 0; transform: translate(0, 0) scale(1); }
+  15% { opacity: 1; }
+  75% { opacity: 0.85; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.5); }
 }
 
 /* Котики в одном ряду — начальное состояние для сборки */
@@ -1537,12 +1554,12 @@ body::before {
 }
 
 /* ===== Оптимизация анимаций (5.6) ===== */
+/* Массовые наборы (.sky__star, .confetti) намеренно без will-change:
+   иначе создаётся слишком много GPU-слоёв */
 .board,
 .piece,
 .cat,
-.confetti,
-.finish-title,
-.sky__star {
+.finish-title {
   will-change: transform, opacity;
 }
 
