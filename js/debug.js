@@ -92,8 +92,29 @@ function debugPlayScene(key) {
   setTimeout(() => scene.show(), 150);
 }
 
+// ===== Реестр таймеров сцен (OBSH-2) =====
+// Сценарные таймеры складываются сюда, чтобы при сбросе сцены отменить «висящие»
+// колбэки: иначе они трогают удалённые слои и запускают звуки вне сцены.
+const sceneTimers = new Set();
+
+function sceneTimeout(fn, ms) {
+  const id = setTimeout(() => {
+    sceneTimers.delete(id);
+    fn();
+  }, ms);
+  sceneTimers.add(id);
+  return id;
+}
+
+function clearSceneTimers() {
+  sceneTimers.forEach((id) => clearTimeout(id));
+  sceneTimers.clear();
+}
+
 // Сброс всех сцен: скрывает и очищает слои, убирает «висящие» элементы body
 function resetAllScenes() {
+  clearSceneTimers();
+
   // Останавливаем мини-игру, если она запущена
   if (typeof cleanupMinigame === 'function') cleanupMinigame();
 
