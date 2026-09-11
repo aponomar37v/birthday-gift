@@ -5,6 +5,38 @@ let minigameRAF = null;
 let minigameState = null;
 let minigameLastTime = 0;
 
+// Кэш DOM-элементов сцены (чтобы не искать их каждый кадр)
+let minigameEls = {
+  layer: null,
+  track: null,
+  cat: null,
+  goal: null,
+  progressFill: null,
+  progressCat: null,
+};
+
+// Единая фабрика состояния мини-игры
+function createMinigameState() {
+  return {
+    progress: 0,          // прогресс дистанции (0-100)
+    obstacles: [],        // массив препятствий
+    speed: 35,            // скорость движения препятствий (% в секунду)
+    progressSpeed: 6,     // скорость заполнения прогресса (% в секунду)
+    spawnTimer: 0,
+    spawnInterval: 1.8,   // секунд между спавнами
+    running: true,
+    finishing: false,     // финишная черта движется к котику
+    goalX: 105,           // позиция финиша по X (%)
+    catY: 0,              // текущее смещение по Y (прыжок)
+    catScaleY: 1,         // текущий масштаб по Y (присед)
+    catAction: null,      // 'jump' | 'duck' | null
+    catActionElapsed: 0,  // время текущего действия (мс)
+    trackRect: null,      // измеренная геометрия трека
+    catBase: null,        // базовый прямоугольник котика
+    progressWidth: 0,     // ширина прогресс-бара в px
+  };
+}
+
 function showMinigame() {
   setTheme('minigame');
   const layer = document.getElementById('minigameLayer');
@@ -28,25 +60,22 @@ function showMinigame() {
 
   layer.classList.add('minigame-layer--visible');
 
-  // Инициализация состояния игры
-  minigameState = {
-    progress: 0,          // прогресс дистанции (0-100)
-    obstacles: [],        // массив препятствий
-    speed: 35,            // скорость движения препятствий (% в секунду)
-    progressSpeed: 6,     // скорость заполнения прогресса (% в секунду)
-    spawnTimer: 0,
-    spawnInterval: 1.8,   // секунд между спавнами
-    running: true,
-    finishing: false,     // финишная черта движется к котику
-    goalX: 105,           // позиция финиша по X (%)
-    // Анимация котика через JS
-    catY: 0,              // текущее смещение по Y (прыжок)
-    catScaleY: 1,         // текущий масштаб по Y (присед)
-    catAction: null,      // 'jump' | 'duck' | null
-    catActionStart: 0,    // timestamp начала действия
+  // Кэшируем элементы сцены один раз
+  minigameEls = {
+    layer: layer,
+    track: document.getElementById('obstacleGameTrack'),
+    cat: document.getElementById('obstacleCat'),
+    goal: document.getElementById('obstacleGoal'),
+    progressFill: document.getElementById('obstacleProgressFill'),
+    progressCat: document.querySelector('.obstacle-game__progress-cat'),
   };
 
+  // Инициализация состояния игры
+  minigameState = createMinigameState();
   minigameLastTime = performance.now();
+
+  // Геометрию сцены измеряем сразу, дальше движение идёт через transform
+  ensureMinigameGeometry();
 
   // Обработчики клавиатуры
   minigameKeyHandler = (e) => {
@@ -95,31 +124,36 @@ function gameLoop(timestamp) {
 
   const state = minigameState;
 
+  ensureMinigameGeometry();
+
   // --- Обновление позиции котика ---
   updateCatPosition(dt);
 
   // --- Прогресс дистанции ---
   if (!state.finishing) {
     state.progress += state.progressSpeed * dt;
-    const fill = document.getElementById('obstacleProgressFill');
-    const runner = document.querySelector('.obstacle-game__progress-cat');
-    if (fill) fill.style.width = Math.min(state.progress, 100) + '%';
-    if (runner) runner.style.left = Math.min(state.progress, 100) + '%';
+    const shown = Math.min(state.progress, 100);
+    if (minigameEls.progressFill) {
+      minigameEls.progressFill.style.transform = `scaleX(${shown / 100})`;
+    }
+    if (minigameEls.progressCat && state.progressWidth) {
+      minigameEls.progressCat.style.transform =
+        `translate(-50%, -50%) translateX(${(shown / 100) * state.progressWidth}px)`;
+    }
 
     // Дистанция пройдена — запускаем финишную черту
     if (state.progress >= 100) {
       state.finishing = true;
-      const goal = document.getElementById('obstacleGoal');
-      if (goal) goal.classList.add('obstacle-game__goal--visible');
+      if (minigameEls.goal) minigameEls.goal.classList.add('obstacle-game__goal--visible');
       // MINI-1: восходящая гамма на финише
       playFinishFanfare();
     }
   } else {
     // Финишная черта движется к котику
     state.goalX -= state.speed * dt;
-    const goal = document.getElementById('obstacleGoal');
-    if (goal) {
-      goal.style.left = state.goalX + '%';
+    if (minigameEls.goal) {
+      const width = state.trackRect ? state.trackRect.width : 0;
+      minigameEls.goal.style.transform = `translateX(${(state.goalX / 100) * width}px)`;
       // Котик пересёк финиш (финиш дошёл до позиции котика ~12%)
       if (state.goalX <= 12) {
         minigameWin();
@@ -138,10 +172,11 @@ function gameLoop(timestamp) {
   }
 
   // --- Движение препятствий ---
+  const obstacleWidth = state.trackRect ? state.trackRect.width : 0;
   for (let i = state.obstacles.length - 1; i >= 0; i--) {
     const obs = state.obstacles[i];
     obs.x -= state.speed * dt;
-    obs.el.style.left = obs.x + '%';
+    obs.el.style.transform = `translateX(${(obs.x / 100) * obstacleWidth}px)`;
 
     // Удаляем препятствия, ушедшие за экран
     if (obs.x < -15) {
@@ -200,7 +235,7 @@ function updateCatPosition(dt) {
 }
 
 function renderCat() {
-  const cat = document.getElementById('obstacleCat');
+  const cat = minigameEls.cat;
   if (!cat) return;
   const state = minigameState;
   cat.style.transform = `translateY(${state.catY}px) scaleY(${state.catScaleY})`;
@@ -224,8 +259,8 @@ function ensureMinigameGeometry() {
   const state = minigameState;
   if (!state || state.trackRect) return;
 
-  const track = document.getElementById('obstacleGameTrack');
-  const cat = document.getElementById('obstacleCat');
+  const track = minigameEls.track;
+  const cat = minigameEls.cat;
   if (!track || !cat) return;
 
   const trackRect = track.getBoundingClientRect();
@@ -245,6 +280,10 @@ function ensureMinigameGeometry() {
     width: catRect.width,
     height: catRect.height,
   };
+
+  // Ширина прогресс-бара — для перевода процентов в transform
+  const progressBar = minigameEls.progressFill ? minigameEls.progressFill.parentElement : null;
+  state.progressWidth = progressBar ? progressBar.clientWidth : 0;
 }
 
 function checkCollisions() {
@@ -304,7 +343,7 @@ function checkCollisions() {
 function spawnObstacle() {
   if (!minigameState) return;
 
-  const track = document.getElementById('obstacleGameTrack');
+  const track = minigameEls.track;
   if (!track) return;
 
   const el = document.createElement('div');
@@ -323,7 +362,10 @@ function spawnObstacle() {
     el.textContent = obstacles[Math.floor(Math.random() * obstacles.length)];
   }
 
-  el.style.left = '105%';
+  // Позиционируем через transform, чтобы не дёргать layout каждый кадр
+  const width = minigameState.trackRect ? minigameState.trackRect.width : 0;
+  el.style.left = '0';
+  el.style.transform = `translateX(${1.05 * width}px)`;
   track.appendChild(el);
 
   // Размеры снимаем один раз при появлении, а не каждый кадр
@@ -349,7 +391,7 @@ function gameOver() {
   if (errorEl) errorEl.textContent = 'Ой! Котик споткнулся 🙀 Попробуй ещё раз!';
 
   // Показываем кнопку рестарта
-  setTimeout(() => {
+  sceneTimeout(() => {
     const game = document.getElementById('obstacleGame');
     if (game) {
       const retry = document.createElement('button');
@@ -416,7 +458,7 @@ function showFinishCelebration() {
   burst.appendChild(fragment);
 
   // Одна уборка вместо 80 таймеров
-  setTimeout(() => burst.remove(), 4000);
+  sceneTimeout(() => burst.remove(), 4000);
 }
 
 function minigameWin() {
@@ -434,7 +476,7 @@ function minigameWin() {
   showFinishCelebration();
 
   // +3 с на празднование, затем — плавный переход к письму
-  setTimeout(startLetterTransition, 3000);
+  sceneTimeout(startLetterTransition, 3000);
 }
 
 // MINI-2: переход к письму — крешендо, короткая вспышка,
@@ -446,20 +488,20 @@ function startLetterTransition() {
   const FLASH_OUT = 500;   // белое быстро уходит
   const PAUSE = 1800;      // пауза-интрига перед письмом
   playLetterTransition(RISER / 1000);
+  // MUZ-8: приглушаем музыку мини-игры сразу — на всё время крешендо
+  duckMusic(RISER / 1000);
 
   const flashStart = RISER - FLASH_IN;
-  setTimeout(() => showWhiteFlash(FLASH_IN, FLASH_HOLD, FLASH_OUT), flashStart);
+  sceneTimeout(() => showWhiteFlash(FLASH_IN, FLASH_HOLD, FLASH_OUT), flashStart);
 
-  // Прячем мини-игру под вспышкой — в паузе остаётся звёздное небо,
-  // и приглушаем музыку мини-игры, чтобы пауза была тихой
-  setTimeout(() => {
+  // Прячем мини-игру под вспышкой — в паузе остаётся звёздное небо
+  sceneTimeout(() => {
     cleanupMinigame();
-    duckMusic(1.0);
   }, RISER + FLASH_HOLD);
 
   // Письмо проявляется только после паузы
   const letterAt = flashStart + FLASH_IN + FLASH_HOLD + FLASH_OUT + PAUSE;
-  setTimeout(() => showLetter(), letterAt);
+  sceneTimeout(() => showLetter(), letterAt);
 }
 
 // MINI-2: короткая белая вспышка, после которой остаётся пауза
@@ -471,11 +513,11 @@ function showWhiteFlash(fadeInMs, holdMs, fadeOutMs) {
   requestAnimationFrame(() => flash.classList.add('letter-flash--visible'));
 
   // Пик белого держим, затем быстро растворяем
-  setTimeout(() => {
+  sceneTimeout(() => {
     flash.style.transition = `opacity ${fadeOutMs}ms ease`;
     flash.classList.remove('letter-flash--visible');
   }, fadeInMs + holdMs);
-  setTimeout(() => flash.remove(), fadeInMs + holdMs + fadeOutMs + 300);
+  sceneTimeout(() => flash.remove(), fadeInMs + holdMs + fadeOutMs + 300);
 }
 
 function resetMinigame() {
@@ -502,38 +544,21 @@ function resetMinigame() {
   if (errorEl) errorEl.textContent = '';
 
   // Сбросить прогресс-бар
-  const fill = document.getElementById('obstacleProgressFill');
-  const runner = document.querySelector('.obstacle-game__progress-cat');
-  if (fill) fill.style.width = '0%';
-  if (runner) runner.style.left = '0%';
+  if (minigameEls.progressFill) minigameEls.progressFill.style.transform = 'scaleX(0)';
+  if (minigameEls.progressCat) minigameEls.progressCat.style.transform = 'translate(-50%, -50%)';
 
   // Сбросить финиш
-  const goal = document.getElementById('obstacleGoal');
-  if (goal) {
-    goal.classList.remove('obstacle-game__goal--visible');
-    goal.style.left = '110%';
+  if (minigameEls.goal) {
+    minigameEls.goal.classList.remove('obstacle-game__goal--visible');
+    minigameEls.goal.style.transform = '';
   }
 
   // Сбросить котика
-  const cat = document.getElementById('obstacleCat');
+  const cat = minigameEls.cat;
   if (cat) cat.style.transform = '';
 
   // Пересоздать state
-  minigameState = {
-    progress: 0,
-    obstacles: [],
-    speed: 35,
-    progressSpeed: 6,
-    spawnTimer: 0,
-    spawnInterval: 1.8,
-    running: true,
-    finishing: false,
-    goalX: 105,
-    catY: 0,
-    catScaleY: 1,
-    catAction: null,
-    catActionStart: 0,
-  };
+  minigameState = createMinigameState();
 
   minigameLastTime = performance.now();
 
