@@ -98,6 +98,7 @@ function showMinigame() {
 
   document.addEventListener('keydown', minigameKeyHandler);
   document.addEventListener('keyup', minigameKeyUpHandler);
+  window.addEventListener('resize', invalidateMinigameGeometry);
 
   // Запуск игрового цикла на requestAnimationFrame
   minigameRAF = requestAnimationFrame(gameLoop);
@@ -268,7 +269,12 @@ function ensureMinigameGeometry() {
   if (!track || !cat) return;
 
   const trackRect = track.getBoundingClientRect();
+
+  // Меряем котика без transform: иначе текущий прыжок/присед исказит базовый прямоугольник
+  const prevTransform = cat.style.transform;
+  cat.style.transform = '';
   const catRect = cat.getBoundingClientRect();
+  cat.style.transform = prevTransform;
 
   // Внутренняя область трека (без рамки 2px)
   state.trackRect = {
@@ -288,6 +294,15 @@ function ensureMinigameGeometry() {
   // Ширина прогресс-бара — для перевода процентов в transform
   const progressBar = minigameEls.progressFill ? minigameEls.progressFill.parentElement : null;
   state.progressWidth = progressBar ? progressBar.clientWidth : 0;
+}
+
+// Сброс закэшированной геометрии при изменении размера окна:
+// следующий кадр перемеряет трек, котика и прогресс-бар
+function invalidateMinigameGeometry() {
+  if (!minigameState) return;
+  minigameState.trackRect = null;
+  minigameState.catBase = null;
+  minigameState.progressWidth = 0;
 }
 
 function checkCollisions() {
@@ -586,6 +601,7 @@ function cleanupMinigame() {
     document.removeEventListener('keyup', minigameKeyUpHandler);
     minigameKeyUpHandler = null;
   }
+  window.removeEventListener('resize', invalidateMinigameGeometry);
 
   // Обнулить state
   minigameState = null;
