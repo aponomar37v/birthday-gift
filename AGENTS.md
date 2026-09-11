@@ -11,8 +11,8 @@ are out of scope: mobile/tablet adaptivity is not required.
 
 ## Structure
 - `index.html` — page shell, inline `<symbol>` SVG chess pieces, and the scene
-  layers: `#sky`, `#catsLayer`, `#minigameLayer`, `#letterLayer`, plus
-  `#debugIndicator`. Loads `style.css` and the `js/*.js` scripts.
+  layers: `#sky`, `#catsLayer`, `#minigameLayer`, `#letterLayer`, the main menu
+  `#menuLayer`, plus `#debugIndicator`. Loads `style.css` and the `js/*.js` scripts.
 - `style.css` — all styling in one file, split into sections by
   `/* ===== ... ===== */` comments; theme is `:root` CSS variables.
 - `js/` — all logic, split by feature (plain `<script>` tags, no modules):
@@ -20,32 +20,35 @@ are out of scope: mobile/tablet adaptivity is not required.
   - `surprise.js` — `startSurprise`, sparkles, starry sky, cats
   - `minigame.js` — the obstacle minigame + finish celebration
   - `letter.js` — letter + typewriter
-  - `music.js` — Web Audio engine: один непрерывный трек + слои сцен, перезвон при мате
-  - `menu.js` — главное меню «Космошахматы» (`showMainMenu`, `startGame`)
+  - `music.js` — Web Audio engine: one seamless waltz loop + per-scene layers
+  - `menu.js` — main menu («Космошахматы») (`showMainMenu`, `startGame`)
   - `debug.js` — `dev` debug mode
   - `main.js` — bootstrap; **must be loaded last**
 - `TODO.md` — task backlog (see "Working with TODO").
 - `.gitignore` — the project is a git repo.
 
 ## How the app is wired (non-obvious)
-- It is a linear scripted experience, not a router: 3 chess puzzles →
+- It is a linear scripted experience, not a router: main menu → 3 chess puzzles →
   `startSurprise()` → cats → minigame → letter (final scene, stays on screen).
   Scenes are chained with `setTimeout` and `--visible` classes on the layers.
 - Scripts are classic globals, not modules. Feature files call each other's
   functions at runtime (after load), so their order does not matter — but the
-  bootstrap calls (`init()`, `setupDebugMode()`, `setupMusicAutostart()`) live in
-  `main.js`, which must be last.
+  bootstrap calls (`showMainMenu()`, `setupDebugMode()`, `setupMusicAutostart()`)
+  live in `main.js`, which must be last.
 - Global mutable state (`board`, `selectedCell`, `minigameState`, ...); no state
   library. Re-render by replacing `innerHTML` / toggling layer classes.
 - Chess is custom (`getValidMoves`, `isCheckmate`, ...). Board is 8×8, row 0 =
   rank 8, white moves up (direction `-1`). Only white moves; black pieces are
   static. Puzzles live in `PUZZLES`; use `extraPieces` for pieces off the grid.
-- Music is synthesized with the Web Audio API: one seamless looping track
-  (`LAYERS`: melody/pad/arp/rhythm/harmony) whose layers fade in and out per
-  scene (`SCENES`); there are no audio files. `playCheckmateChime()` adds a soft
-  bell on mate. It starts on the first user gesture, plays indefinitely and has
-  no mute button.
-  The letter is the last scene, so no fade-out is needed.
+- Music is synthesized with the Web Audio API: one seamless 32s waltz loop
+  (`LAYERS`) whose layers fade in and out per scene (`SCENES`); there are no
+  audio files. Some scenes have their own internal tempo inside the same loop
+  (minigame ~120 BPM, letter ~60 BPM; chess and cats stay on the 90 BPM waltz).
+  One-shots: checkmate chime (`playCheckmateChime`), finish fanfare/chord,
+  cats transition rumble (`playCatsTransitionSound`, ducks the waltz), letter
+  transition riser (`playLetterTransition`). Music starts on the first user
+  gesture, plays indefinitely and has no mute button. The letter is the last
+  scene, so no fade-out is needed.
 
 ## Working with TODO.md
 `TODO.md` holds tasks only; architecture and conventions live here, history in git.
@@ -63,6 +66,7 @@ are out of scope: mobile/tablet adaptivity is not required.
 - All user-facing text and code comments are Russian. Keep new strings Russian.
 - Debug shortcut: type `dev` anywhere to skip the puzzles and jump into the
   surprise chain; type `dev` again to reload. Use this to test later scenes.
+  In debug mode, keys `1`/`2`/`3` jump to cats/minigame/letter.
 - `style.css` is one file with some dead/duplicated code; match the existing
   file and keep new rules inside the relevant section — there is no single
   source of truth.
