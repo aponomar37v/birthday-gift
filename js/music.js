@@ -400,6 +400,12 @@ const LAYER_FILTERS = {
   brass: 2200,
 };
 
+// Общая громкость сцены (1 — обычная): шахматы тише, котики громче
+const SCENE_GAIN = {
+  chess: 0.8,
+  cats: 1.25,
+};
+
 // Планирует одну ноту на шине слоя
 function scheduleNote(note, time, destination) {
   if (!note.freq) return;
@@ -480,8 +486,9 @@ function setTheme(name) {
 
   currentTheme = name;
   const active = SCENES[name] || SCENES.chess;
+  const scale = SCENE_GAIN[name] != null ? SCENE_GAIN[name] : 1;
   Object.keys(layerGains).forEach((layer) => {
-    const target = active.indexOf(layer) !== -1 ? 1 : 0;
+    const target = active.indexOf(layer) !== -1 ? scale : 0;
     fadeLayer(layer, target, 1.5);
   });
 }
