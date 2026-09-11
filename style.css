@@ -521,23 +521,38 @@ body::before {
   right: auto;
   bottom: auto;
   transform: translateY(10px) scale(0.9);
+  transform-origin: bottom center;
   transition: opacity 0.8s ease, transform 0.8s ease;
   opacity: 0;
-  animation: catSway 3s ease-in-out infinite, catSlideIn 0.8s ease forwards;
-  animation-fill-mode: forwards;
 }
 
-.cat--pos-2 {
-  animation-delay: 0.2s, 0.2s;
+/* Появление: прыжок из звезды с приземлением и отскоком */
+.cat--landing {
+  animation: catLand 0.9s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.cat--pos-3 {
-  animation-delay: 0.4s, 0.4s;
+@keyframes catLand {
+  0%   { transform: translateY(30px) scale(0.2); opacity: 0; }
+  35%  { transform: translateY(-30px) scale(1.12); opacity: 1; }
+  55%  { transform: translateY(0) scale(1.18, 0.82); }
+  72%  { transform: translateY(-10px) scale(0.96, 1.04); }
+  100% { transform: translateY(0) scale(1); }
 }
 
-@keyframes catSlideIn {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
+/* Кольцо-ударная волна от приземления */
+.cat-ring {
+  position: fixed;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 18px rgba(255, 215, 0, 0.8);
+  pointer-events: none;
+  z-index: 1002;
+  animation: catRing 0.7s ease-out forwards;
+}
+
+@keyframes catRing {
+  0%   { transform: scale(0.2); opacity: 0.9; }
+  100% { transform: scale(1.6); opacity: 0; }
 }
 
 /* ===== Сборка котиков из звёзд ===== */

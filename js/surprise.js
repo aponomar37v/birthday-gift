@@ -204,6 +204,19 @@ function createSparkles(x, y) {
   }
 }
 
+// KOT: кольцо-ударная волна в точке приземления котика
+function spawnCatRing(x, y) {
+  const size = 90;
+  const ring = document.createElement('div');
+  ring.className = 'cat-ring';
+  ring.style.left = (x - size / 2) + 'px';
+  ring.style.top = (y - size / 2) + 'px';
+  ring.style.width = size + 'px';
+  ring.style.height = size + 'px';
+  document.body.appendChild(ring);
+  sceneTimeout(() => ring.remove(), 800);
+}
+
 // ===== Звёздное небо =====
 function showStarrySky() {
   const sky = document.getElementById('sky');
@@ -448,9 +461,20 @@ function showCatsWithStarAssembly() {
         sceneTimeout(() => {
           const catEl = catElements[catIndex];
           catEl.style.visibility = 'visible';
-          catEl.style.transition = 'opacity 1s ease, transform 1s ease';
           catEl.style.opacity = '1';
           catEl.style.transform = 'translateY(0) scale(1)';
+
+          // KOT: прыжок из звезды — приземление с отскоком
+          catEl.classList.add('cat--landing');
+          catEl.addEventListener('animationend', function onLand(e) {
+            if (e.target !== catEl) return;
+            catEl.classList.remove('cat--landing');
+            catEl.removeEventListener('animationend', onLand);
+          });
+
+          // Звук приземления и ударная волна
+          playCatLandSound();
+          spawnCatRing(targetPos.x, targetPos.y);
 
           // Вспышка при появлении
           const flash = document.createElement('div');

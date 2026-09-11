@@ -128,7 +128,7 @@ function resetAllScenes() {
   // Элементы, которые сцены добавляют напрямую в body
   document.querySelectorAll(
     '#surpriseDim, .assembly-star, .confetti, .cosmic-popup, ' +
-    '.sparkle, .cell-star, .cat-flash, .heart-burst, .letter-flash'
+    '.sparkle, .cell-star, .cat-flash, .cat-ring, .heart-burst, .letter-flash'
   ).forEach((el) => el.remove());
 }
 

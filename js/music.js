@@ -1046,6 +1046,51 @@ function playCatFailSound() {
   slide.stop(now + 1.35);
 }
 
+// KOT: мягкий «пуф»/пружинка приземления котика
+function playCatLandSound() {
+  if (!audioContext) return;
+  if (audioContext.state === 'suspended') audioContext.resume();
+
+  const out = sfxOutput();
+  const now = audioContext.currentTime + 0.01;
+
+  // Пружинка: быстрый подъём вверх
+  const osc = audioContext.createOscillator();
+  const g = audioContext.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(180, now);
+  osc.frequency.exponentialRampToValueAtTime(520, now + 0.12);
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.linearRampToValueAtTime(0.11, now + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+  osc.connect(g);
+  g.connect(out);
+  osc.start(now);
+  osc.stop(now + 0.24);
+
+  // Мягкий «пуф» — короткий шум
+  const dur = 0.09;
+  const buffer = audioContext.createBuffer(1, Math.ceil(audioContext.sampleRate * dur), audioContext.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+  }
+  const noise = audioContext.createBufferSource();
+  noise.buffer = buffer;
+  const filter = audioContext.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 900;
+  const noiseGain = audioContext.createGain();
+  noiseGain.gain.setValueAtTime(0.0001, now);
+  noiseGain.gain.linearRampToValueAtTime(0.05, now + 0.006);
+  noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  noise.connect(filter);
+  filter.connect(noiseGain);
+  noiseGain.connect(out);
+  noise.start(now);
+  noise.stop(now + dur + 0.01);
+}
+
 // PISMO-2: тихий «царапок» пера под печатный эффект письма
 function playTypingSound() {
   if (!audioContext) return;
