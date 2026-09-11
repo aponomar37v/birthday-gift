@@ -417,35 +417,44 @@ function minigameWin() {
   // 5.4: празднование финиша
   showFinishCelebration();
 
-  // MINI-2: плавный переход к письму — крешендо, мягкая белая вспышка,
-  // пауза-интрига и медленное проявление письма из белого
-  const RISER = 5000;     // крешендо-ризер и низкий удар в кульминации
-  const FLASH_IN = 900;   // вспышка плавно набирает яркость к кульминации
-  const FLASH_HOLD = 1000; // держим белое — пауза-интрига
+  // MINI-2: переход к письму — крешендо, короткая вспышка,
+  // пауза-интрига на звёздном небе и лишь затем проявление письма
+  const RISER = 5000;      // крешендо-ризер и низкий удар в кульминации
+  const FLASH_IN = 400;    // вспышка набирает яркость к кульминации
+  const FLASH_HOLD = 300;  // короткий пик белого
+  const FLASH_OUT = 500;   // белое быстро уходит
+  const PAUSE = 1800;      // пауза-интрига перед письмом
   playLetterTransition(RISER / 1000);
 
-  setTimeout(() => showWhiteFlash(FLASH_IN, FLASH_HOLD), RISER - FLASH_IN);
+  const flashStart = RISER - FLASH_IN;
+  setTimeout(() => showWhiteFlash(FLASH_IN, FLASH_HOLD, FLASH_OUT), flashStart);
+
+  // Прячем мини-игру под вспышкой — в паузе остаётся звёздное небо,
+  // и приглушаем музыку мини-игры, чтобы пауза была тихой
+  setTimeout(() => {
+    cleanupMinigame();
+    duckMusic(1.0);
+  }, RISER + FLASH_HOLD);
 
   // Письмо проявляется только после паузы
-  setTimeout(() => showLetter(), RISER + FLASH_HOLD);
-
-  setTimeout(() => cleanupMinigame(), RISER + FLASH_HOLD + 500);
+  const letterAt = flashStart + FLASH_IN + FLASH_HOLD + FLASH_OUT + PAUSE;
+  setTimeout(() => showLetter(), letterAt);
 }
 
-// MINI-2: мягкая белая вспышка с паузой, из которой проявляется письмо
-function showWhiteFlash(fadeMs, holdMs) {
+// MINI-2: короткая белая вспышка, после которой остаётся пауза
+function showWhiteFlash(fadeInMs, holdMs, fadeOutMs) {
   const flash = document.createElement('div');
   flash.className = 'letter-flash';
-  flash.style.transition = `opacity ${fadeMs}ms ease`;
+  flash.style.transition = `opacity ${fadeInMs}ms ease`;
   document.body.appendChild(flash);
   requestAnimationFrame(() => flash.classList.add('letter-flash--visible'));
 
-  // Пик белого держим, затем плавно растворяем, открывая письмо
+  // Пик белого держим, затем быстро растворяем
   setTimeout(() => {
-    flash.style.transition = `opacity ${fadeMs}ms ease`;
+    flash.style.transition = `opacity ${fadeOutMs}ms ease`;
     flash.classList.remove('letter-flash--visible');
-  }, fadeMs + holdMs);
-  setTimeout(() => flash.remove(), fadeMs + holdMs + fadeMs + 400);
+  }, fadeInMs + holdMs);
+  setTimeout(() => flash.remove(), fadeInMs + holdMs + fadeOutMs + 300);
 }
 
 function resetMinigame() {
