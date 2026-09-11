@@ -126,7 +126,10 @@ function resetAllScenes() {
   });
 
   // Элементы, которые сцены добавляют напрямую в body
-  document.querySelectorAll('#surpriseDim, .assembly-star, .confetti, .cosmic-popup').forEach((el) => el.remove());
+  document.querySelectorAll(
+    '#surpriseDim, .assembly-star, .confetti, .cosmic-popup, ' +
+    '.sparkle, .cell-star, .cat-flash, .heart-burst, .letter-flash'
+  ).forEach((el) => el.remove());
 }
 
 // Показывает звёздное небо, если оно ещё не зажжено (фон для сцен)
