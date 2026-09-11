@@ -1,5 +1,9 @@
 // ===== СЮРПРИЗ-ЦЕПОЧКА =====
 function startSurprise() {
+  // KOT-5: низкий гул и приглушение вальса на пороге перехода
+  playCatsTransitionSound();
+  duckMusic(0.8);
+
   const boardElement = document.getElementById('board');
   boardElement.style.pointerEvents = 'none';
 

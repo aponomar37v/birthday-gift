@@ -261,7 +261,10 @@ function makeMove(fromRow, fromCol, toRow, toCol) {
     // Мат! Задача решена
     renderBoard();
     playSuccessAnimation(toRow, toCol);
-    playCheckmateChime();
+    // На последней задаче перезвон заменяет звук перехода к котикам
+    if (currentPuzzleIndex < PUZZLES.length - 1) {
+      playCheckmateChime();
+    }
     showCosmicPopup('Мат! 🎉 Задача решена!', 2500);
     showMessage('Мат! 🎉 Задача решена!');
     solvedCount++;

@@ -422,6 +422,68 @@ function playLetterTransition(duration) {
   hit.stop(end + 1.3);
 }
 
+// KOT-5: низкий нарастающий гул на пороге перехода к котикам.
+// Акцент в начале + долгое мягкое затухание.
+function playCatsTransitionSound() {
+  if (!audioContext) return;
+  if (audioContext.state === 'suspended') audioContext.resume();
+
+  const now = audioContext.currentTime + 0.02;
+  const RISER = 3.0; // длительность нарастания
+  const end = now + RISER;
+
+  const bus = audioContext.createGain();
+  bus.gain.setValueAtTime(1, now);
+  bus.connect(audioContext.destination);
+
+  // Гул: пила через раскрывающийся lowpass, медленно поднимается по высоте
+  const rumbleGain = audioContext.createGain();
+  rumbleGain.gain.setValueAtTime(0.0001, now);
+  rumbleGain.gain.exponentialRampToValueAtTime(0.16, end);
+  rumbleGain.gain.exponentialRampToValueAtTime(0.0001, end + 2.4);
+  rumbleGain.connect(bus);
+
+  const filter = audioContext.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.Q.setValueAtTime(2, now);
+  filter.frequency.setValueAtTime(180, now);
+  filter.frequency.exponentialRampToValueAtTime(900, end);
+  filter.connect(rumbleGain);
+
+  const rumble = audioContext.createOscillator();
+  rumble.type = 'sawtooth';
+  rumble.frequency.setValueAtTime(55, now);
+  rumble.frequency.exponentialRampToValueAtTime(110, end);
+  rumble.connect(filter);
+  rumble.start(now);
+  rumble.stop(end + 2.5);
+
+  // Акцент в начале — мягкий низкий удар
+  const accent = audioContext.createOscillator();
+  const accentGain = audioContext.createGain();
+  accent.type = 'sine';
+  accent.frequency.setValueAtTime(85, now);
+  accent.frequency.exponentialRampToValueAtTime(50, now + 0.8);
+  accentGain.gain.setValueAtTime(0.0001, now);
+  accentGain.gain.linearRampToValueAtTime(0.2, now + 0.04);
+  accentGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.1);
+  accent.connect(accentGain);
+  accentGain.connect(bus);
+  accent.start(now);
+  accent.stop(now + 1.2);
+
+  setTimeout(() => {
+    try { bus.disconnect(); } catch (e) { /* уже отключена */ }
+  }, (RISER + 2.6) * 1000);
+}
+
+// Плавно убирает все слои, не меняя текущую тему.
+// Тема вернёт слои при следующем setTheme (например, 'cats').
+function duckMusic(seconds) {
+  if (!audioContext || !musicGainNode) return;
+  Object.keys(layerGains).forEach((layer) => fadeLayer(layer, 0, seconds));
+}
+
 // Автозапуск музыки при первом действии пользователя (обходит autoplay-политику)
 function setupMusicAutostart() {
   const events = ['pointerdown', 'touchstart', 'keydown'];
