@@ -237,12 +237,24 @@ function setupEventListeners() {
 }
 
 // ===== Выполнение хода =====
+// Снимок доски для отката неудачного хода
+function snapshotBoard() {
+  return board.map(row => row.map(cell => (cell ? { ...cell } : null)));
+}
+
+// Откат к снимку: звук ошибки и перерисовка доски
+function rollbackMove(snapshot) {
+  board = snapshot;
+  renderBoard();
+  playChessSound('error');
+}
+
 function makeMove(fromRow, fromCol, toRow, toCol) {
   const piece = board[fromRow][fromCol];
   const captured = board[toRow][toCol];
 
-  // Сохраняем состояние для отката
-  const prevBoard = board.map(row => row.map(cell => (cell ? { ...cell } : null)));
+  // Снимок для отката, если ход не приведёт к мату
+  const prevBoard = snapshotBoard();
 
   // Перемещение фигуры
   board[toRow][toCol] = piece;
@@ -250,11 +262,8 @@ function makeMove(fromRow, fromCol, toRow, toCol) {
 
   // Проверка: не подставил ли я своего короля под шах
   if (isKingInCheck('w')) {
-    // Откат
-    board = prevBoard;
     selectedCell = null;
-    renderBoard();
-    playChessSound('error');
+    rollbackMove(prevBoard);
     return;
   }
 
@@ -284,15 +293,11 @@ function makeMove(fromRow, fromCol, toRow, toCol) {
     }, 1500);
   } else if (isKingInCheck('b')) {
     // Шах, но не мат — откат
-    board = prevBoard;
-    renderBoard();
-    playChessSound('error');
+    rollbackMove(prevBoard);
     showCosmicPopup('Шах, но не мат!', 1800);
   } else {
     // Обычный ход — не мат
-    board = prevBoard;
-    renderBoard();
-    playChessSound('error');
+    rollbackMove(prevBoard);
     showCosmicPopup('Попробуй ещё раз!', 1500);
   }
 }
@@ -343,36 +348,50 @@ function showCosmicPopup(text, duration = 2000) {
 }
 
 // ===== Правила ходов =====
-function getValidMoves(row, col) {
+// Направления и смещения — в константах, чтобы не пересоздавать массивы на каждый ход
+const ROOK_DIRECTIONS = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+const BISHOP_DIRECTIONS = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+const KNIGHT_OFFSETS = [
+  [-2, -1], [-2, 1], [-1, -2], [-1, 2],
+  [1, -2], [1, 2], [2, -1], [2, 1],
+];
+const KING_OFFSETS = [
+  [-1, -1], [-1, 0], [-1, 1],
+  [0, -1], [0, 1],
+  [1, -1], [1, 0], [1, 1],
+];
+
+// Общий диспетчер: ходы фигуры, а при attacksOnly — только её атаки.
+// У всех фигур, кроме пешки, ходы и атаки совпадают.
+function getPieceMoves(row, col, color, attacksOnly) {
   const piece = board[row][col];
   if (!piece) return [];
 
-  const moves = [];
-  const { type, color } = piece;
-
-  switch (type) {
+  switch (piece.type) {
     case 'P':
-      moves.push(...getPawnMoves(row, col, color));
-      break;
+      return attacksOnly ? getPawnAttacks(row, col, color) : getPawnMoves(row, col, color);
     case 'R':
-      moves.push(...getRookMoves(row, col, color));
-      break;
+      return getSlidingMoves(row, col, color, ROOK_DIRECTIONS);
     case 'B':
-      moves.push(...getBishopMoves(row, col, color));
-      break;
+      return getSlidingMoves(row, col, color, BISHOP_DIRECTIONS);
     case 'Q':
-      moves.push(...getRookMoves(row, col, color));
-      moves.push(...getBishopMoves(row, col, color));
-      break;
+      return [
+        ...getSlidingMoves(row, col, color, ROOK_DIRECTIONS),
+        ...getSlidingMoves(row, col, color, BISHOP_DIRECTIONS),
+      ];
     case 'N':
-      moves.push(...getKnightMoves(row, col, color));
-      break;
+      return getJumpMoves(row, col, color, KNIGHT_OFFSETS);
     case 'K':
-      moves.push(...getKingMoves(row, col, color));
-      break;
+      return getJumpMoves(row, col, color, KING_OFFSETS);
+    default:
+      return [];
   }
+}
 
-  return moves;
+function getValidMoves(row, col) {
+  const piece = board[row][col];
+  if (!piece) return [];
+  return getPieceMoves(row, col, piece.color, false);
 }
 
 function getPawnMoves(row, col, color) {
@@ -406,84 +425,50 @@ function getPawnMoves(row, col, color) {
   return moves;
 }
 
-function getRookMoves(row, col, color) {
-  const moves = [];
-  const directions = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+// Пешка атакует по диагонали независимо от того, занята ли клетка
+function getPawnAttacks(row, col, color) {
+  const attacks = [];
+  const direction = color === 'w' ? -1 : 1;
+  const attackRow = row + direction;
 
-  for (const [dr, dc] of directions) {
-    let r = row + dr;
-    let c = col + dc;
-    while (isInBounds(r, c)) {
-      const target = board[r][c];
-      if (!target) {
-        moves.push({ row: r, col: c });
-      } else {
-        if (target.color !== color) {
-          moves.push({ row: r, col: c });
-        }
-        break;
-      }
-      r += dr;
-      c += dc;
-    }
-  }
-
-  return moves;
-}
-
-function getBishopMoves(row, col, color) {
-  const moves = [];
-  const directions = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
-
-  for (const [dr, dc] of directions) {
-    let r = row + dr;
-    let c = col + dc;
-    while (isInBounds(r, c)) {
-      const target = board[r][c];
-      if (!target) {
-        moves.push({ row: r, col: c });
-      } else {
-        if (target.color !== color) {
-          moves.push({ row: r, col: c });
-        }
-        break;
-      }
-      r += dr;
-      c += dc;
-    }
-  }
-
-  return moves;
-}
-
-function getKnightMoves(row, col, color) {
-  const moves = [];
-  const offsets = [
-    [-2, -1], [-2, 1], [-1, -2], [-1, 2],
-    [1, -2], [1, 2], [2, -1], [2, 1],
-  ];
-
-  for (const [dr, dc] of offsets) {
-    const r = row + dr;
+  for (const dc of [-1, 1]) {
     const c = col + dc;
-    if (isInBounds(r, c)) {
+    if (isInBounds(attackRow, c)) {
+      attacks.push({ row: attackRow, col: c });
+    }
+  }
+
+  return attacks;
+}
+
+// Скользящие фигуры: ладья и слон
+function getSlidingMoves(row, col, color, directions) {
+  const moves = [];
+
+  for (const [dr, dc] of directions) {
+    let r = row + dr;
+    let c = col + dc;
+    while (isInBounds(r, c)) {
       const target = board[r][c];
-      if (!target || target.color !== color) {
+      if (!target) {
         moves.push({ row: r, col: c });
+      } else {
+        if (target.color !== color) {
+          moves.push({ row: r, col: c });
+        }
+        break;
       }
+      r += dr;
+      c += dc;
     }
   }
 
   return moves;
 }
 
-function getKingMoves(row, col, color) {
+// Прыгающие фигуры: конь и король
+function getJumpMoves(row, col, color, offsets) {
   const moves = [];
-  const offsets = [
-    [-1, -1], [-1, 0], [-1, 1],
-    [0, -1], [0, 1],
-    [1, -1], [1, 0], [1, 1],
-  ];
 
   for (const [dr, dc] of offsets) {
     const r = row + dr;
@@ -542,41 +527,7 @@ function isKingInCheck(color) {
 function getAttacks(row, col) {
   const piece = board[row][col];
   if (!piece) return [];
-
-  const attacks = [];
-  const { type, color } = piece;
-
-  switch (type) {
-    case 'P': {
-      const direction = color === 'w' ? -1 : 1;
-      for (const dc of [-1, 1]) {
-        const r = row + direction;
-        const c = col + dc;
-        if (isInBounds(r, c)) {
-          attacks.push({ row: r, col: c });
-        }
-      }
-      break;
-    }
-    case 'R':
-      attacks.push(...getRookMoves(row, col, color));
-      break;
-    case 'B':
-      attacks.push(...getBishopMoves(row, col, color));
-      break;
-    case 'Q':
-      attacks.push(...getRookMoves(row, col, color));
-      attacks.push(...getBishopMoves(row, col, color));
-      break;
-    case 'N':
-      attacks.push(...getKnightMoves(row, col, color));
-      break;
-    case 'K':
-      attacks.push(...getKingMoves(row, col, color));
-      break;
-  }
-
-  return attacks;
+  return getPieceMoves(row, col, piece.color, true);
 }
 
 function isCheckmate(color) {
@@ -603,7 +554,7 @@ function isCheckmate(color) {
           board[move.row][move.col] = savedTarget;
 
           if (!stillInCheck) {
-            return false; // Еласающий ход найден — не мат
+            return false; // Спасающий ход найден — не мат
           }
         }
       }
