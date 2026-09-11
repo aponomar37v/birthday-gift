@@ -1,0 +1,17 @@
+# ОС
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Редакторы
+.vscode/
+.idea/
+*.swp
+
+# Логи и кэш
+*.log
+.cache/
+
+# Node (на случай если появится тулинг)
+node_modules/
+package-lock.json
