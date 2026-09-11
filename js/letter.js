@@ -35,12 +35,9 @@ function createFloatingDecor() {
   });
 }
 
-function showLetter() {
-  setTheme('letter');
-  const layer = document.getElementById('letterLayer');
-
-  // Стих будет добавлен позже; пока — временная заглушка, чтобы послушать печатный эффект.
-  const poem = `Дорогая Туточка 💖
+// Тексты писем: первое — стих, второе — проза.
+// Заглушки, чтобы посмотреть поток; реальные тексты вставим позже (PISMO-1, PISMO-2).
+const LETTER_POEM = `Дорогая Туточка 💖
 
 Сегодня день особенный —
 сияет небосвод,
@@ -57,20 +54,95 @@ function showLetter() {
 и в этот день рождения
 пусть будет лишь светло!`;
 
-  layer.innerHTML = `
-    <div class="letter">
-      <div class="letter__text" id="letterText"></div>
-      <div class="letter__signature">С любовью, Цветочек Буся 🌸</div>
-    </div>
-  `;
+const LETTER_PROSE = `Дорогая Туточка!
 
+Мне захотелось сказать тебе самое главное словами, а не стихами. Спасибо, что ты есть: за твой смех, за тепло, за то, что рядом с тобой любой обычный день становится маленьким праздником.
+
+Этот космический подарок сделан специально для тебя. Пусть он всегда напоминает, что ты очень любима — и не только сегодня.
+
+Обнимаю крепко-крепко.`;
+
+function showLetter() {
+  setTheme('letter');
+  const layer = document.getElementById('letterLayer');
   layer.classList.add('letter-layer--visible');
 
-  // Создаём floating-декор
+  // Создаём floating-декор (переживёт замену первого письма вторым)
   createFloatingDecor();
 
-  // Печатный эффект — письмо остаётся на экране до конца
-  typewriterEffect(poem, 'letterText');
+  renderLetter({
+    text: LETTER_POEM,
+    signature: 'С любовью, Цветочек Буся 🌸',
+    prose: false,
+    onComplete: showOpenSecondButton,
+  });
+}
+
+// После первого письма показываем кнопку перехода ко второму
+function showOpenSecondButton() {
+  const layer = document.getElementById('letterLayer');
+  if (!layer || layer.querySelector('.letter__more')) return;
+
+  const btn = document.createElement('button');
+  btn.className = 'btn-more letter__more';
+  btn.innerHTML = '<span class="btn-more__icon">💌</span> Открыть второе письмо';
+  btn.addEventListener('click', openSecondLetter, { once: true });
+  layer.appendChild(btn);
+  requestAnimationFrame(() => btn.classList.add('btn-more--visible'));
+}
+
+// Переход ко второму письму: первое гаснет, затем печатается проза
+function openSecondLetter() {
+  const layer = document.getElementById('letterLayer');
+  const current = layer ? layer.querySelector('.letter') : null;
+  if (!layer || !current) return;
+
+  const moreBtn = layer.querySelector('.letter__more');
+  if (moreBtn) moreBtn.remove();
+
+  current.classList.add('letter--leaving');
+
+  sceneTimeout(() => {
+    renderLetter({
+      text: LETTER_PROSE,
+      signature: 'Твоя Буся 🌸',
+      prose: true,
+      onComplete: endLetterScene,
+    });
+  }, 600);
+}
+
+// Отрисовка письма; prose включает «прозаическую» бумагу
+function renderLetter(opts) {
+  const layer = document.getElementById('letterLayer');
+  if (!layer) return;
+
+  const letter = document.createElement('div');
+  letter.className = 'letter' + (opts.prose ? ' letter--prose' : '');
+  letter.innerHTML = `
+    <div class="letter__text" id="letterText"></div>
+    <div class="letter__signature">${opts.signature}</div>
+  `;
+
+  const old = layer.querySelector('.letter');
+  if (old) old.replaceWith(letter);
+  else layer.appendChild(letter);
+
+  requestAnimationFrame(() => letter.classList.add('letter--visible'));
+
+  typewriterEffect(opts.text, 'letterText', opts.onComplete);
+}
+
+// Финал: письмо растворяется, остаётся звёздное небо, музыка гаснет
+function endLetterScene() {
+  const layer = document.getElementById('letterLayer');
+  if (!layer) return;
+
+  // Пауза, чтобы последнюю строку успели прочитать
+  sceneTimeout(() => {
+    layer.classList.remove('letter-layer--visible');
+    duckMusic(3);
+  }, 2500);
 }
 
 // ===== Печатный эффект =====

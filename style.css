@@ -1337,6 +1337,53 @@ body::before {
     0 2px 8px rgba(200, 150, 80, 0.15),
     0 0 0 1px rgba(255, 200, 150, 0.3);
   position: relative;
+  opacity: 0;
+  transform: translateY(12px) scale(0.98);
+  transition: opacity 0.8s ease, transform 0.8s ease;
+}
+
+.letter--visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.letter--leaving {
+  opacity: 0;
+  transform: translateY(-12px) scale(0.98);
+  transition: opacity 0.5s ease, transform 0.5s ease;
+}
+
+/* Второе письмо — проза на прохладной бумаге */
+.letter--prose {
+  background:
+    radial-gradient(ellipse at 25% 20%, rgba(180, 210, 255, 0.35) 0%, transparent 55%),
+    radial-gradient(ellipse at 80% 70%, rgba(150, 190, 240, 0.28) 0%, transparent 50%),
+    linear-gradient(135deg,
+      #eef4ff 0%,
+      #dfe9fb 35%,
+      #eaf0ff 70%,
+      #f4f8ff 100%);
+  box-shadow:
+    0 8px 32px rgba(120, 150, 220, 0.25),
+    0 2px 8px rgba(80, 110, 180, 0.15),
+    0 0 0 1px rgba(150, 180, 230, 0.35);
+}
+
+.letter--prose .letter__text {
+  color: #2e3d5c;
+}
+
+.letter--prose .letter__signature {
+  color: #4a6fa5;
+}
+
+.letter--prose .letter__cursor {
+  background: #2e3d5c;
+}
+
+/* Кнопка «Открыть второе письмо» под первым письмом */
+.letter__more {
+  z-index: 1002;
 }
 
 .letter__text {
