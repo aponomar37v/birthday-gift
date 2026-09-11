@@ -1,4 +1,4 @@
-// ===== Музыка: сказочный вальс со слоями по сценам (MUZ-1) =====
+// ===== Музыка: сказочный вальс со слоями и своим темпом у сцен (MUZ-1..3) =====
 let audioContext = null;
 let musicGainNode = null;    // мастер-громкость
 let musicLoopTimer = null;   // таймер постановки следующего проигрыша
@@ -15,6 +15,11 @@ const BEAT = 60 / BPM;          // длительность доли, ~0.667 с
 const BAR = BEAT * 3;           // такт 3/4, 2 с
 const BARS = 16;
 const LOOP_LEN = BAR * BARS;    // ~32 с
+
+// --- Внутренние темпы сцен (в рамках общего цикла) ---
+const MINI_BEAT = 60 / 120;      // 120 BPM, 0.5 с — мини-игра: быстро и решительно
+const MINI_STEP = MINI_BEAT / 2; // восьмая, 0.25 с
+const LETTER_BEAT = 60 / 60;     // 60 BPM, 1 с — письмо: нежно и медленно
 
 // Гармония по тактам: Am – Dm – G – C – F – Dm – E – Am (дважды)
 const PROGRESSION = [
@@ -79,23 +84,23 @@ const LAYERS = {
     attack: 0.01,
   })),
 
-  // Струнный пэд — мягкая гармоническая основа
+  // Вальс: пэд, бас, арфа (шахматы и котики)
   pad: [],
-
-  // Бас — тоника на первую долю («раз»)
   bass: [],
-
-  // Арфа — добавляется у котиков
   harp: [],
 
-  // Колокольчики — добавляются в мини-игре
+  // Мини-игра: драйвовый аккомпанемент 120 BPM
+  drive: [],
+  pulse: [],
   bells: [],
 
-  // Тёплые струнные — добавляются в письме
-  strings: [],
+  // Письмо: мягкие волны 60 BPM
+  softPad: [],
+  softStrings: [],
+  harpSoft: [],
 };
 
-// Собираем аккомпанемент по тактам: пэд, бас, арфа, колокольчики, струнные
+// --- Базовый аккомпанемент вальса (шахматы, котики) ---
 PROGRESSION.forEach((chord, bar) => {
   const start = bar * BAR;
   const tones = CHORDS[chord];
@@ -113,24 +118,83 @@ PROGRESSION.forEach((chord, bar) => {
   arpNotes.forEach((freq, i) => {
     LAYERS.harp.push({ t: start + i * (BEAT / 2), freq: freq, dur: 0.32, type: 'triangle', gain: 0.07, attack: 0.01 });
   });
+});
 
-  // Колокольчики (мини-игра) — редкие высокие ноты на «раз» и «три»
+// --- Мини-игра: драйвовый аккомпанемент 120 BPM ---
+PROGRESSION.forEach((chord, bar) => {
+  const start = bar * BAR;
+  const tones = CHORDS[chord];
+  const root = BASS_NOTES[chord];
+
+  // Остинато-бас восьмыми: тоника на сильных долях, квинта на слабых
+  for (let i = 0; i < 8; i++) {
+    const isBeat = i % 2 === 0;
+    LAYERS.drive.push({
+      t: start + i * MINI_STEP,
+      freq: isBeat ? root : root * 1.5,
+      dur: 0.22,
+      type: 'triangle',
+      gain: isBeat ? 0.11 : 0.07,
+      attack: 0.008,
+    });
+  }
+
+  // Аккордовые акценты на «раз» и «три»
   [0, 2].forEach((beat) => {
-    LAYERS.bells.push({ t: start + beat * BEAT, freq: tones[2] * 2, dur: 1.4, type: 'sine', gain: 0.05, attack: 0.01 });
+    tones.forEach((freq) => {
+      LAYERS.pulse.push({
+        t: start + beat * MINI_BEAT,
+        freq: freq,
+        dur: 0.3,
+        type: 'triangle',
+        gain: beat === 0 ? 0.07 : 0.06,
+        attack: 0.008,
+      });
+    });
   });
 
-  // Тёплые струнные (письмо) — аккорд с медленным нарастанием
-  tones.forEach((freq) => {
-    LAYERS.strings.push({ t: start, freq: freq, dur: BAR * 1.02, type: 'triangle', gain: 0.045, attack: 0.7 });
+  // Звонкие колокольчики на слабые доли — решительный пульс
+  [1, 3].forEach((beat) => {
+    LAYERS.bells.push({
+      t: start + beat * MINI_BEAT,
+      freq: tones[2] * 2,
+      dur: 1.0,
+      type: 'sine',
+      gain: 0.06,
+      attack: 0.008,
+    });
   });
 });
+
+// --- Письмо: мягкие волны 60 BPM, аккорд меняется раз в 4 с ---
+for (let g = 0; g < PROGRESSION.length / 2; g++) {
+  const start = g * 2 * BAR;
+  const tones = CHORDS[PROGRESSION[g * 2]];
+
+  tones.forEach((freq) => {
+    LAYERS.softPad.push({ t: start, freq: freq, dur: BAR * 2 * 0.98, type: 'sine', gain: 0.05, attack: 1.4 });
+    LAYERS.softStrings.push({ t: start, freq: freq, dur: BAR * 2 * 0.98, type: 'triangle', gain: 0.042, attack: 1.8 });
+  });
+
+  // Нежная арфа: по ноте в секунду, восходящее движение
+  [tones[0], tones[1], tones[2], tones[0] * 2].forEach((freq, i) => {
+    LAYERS.harpSoft.push({
+      t: start + i * LETTER_BEAT,
+      freq: freq,
+      dur: 1.6,
+      type: 'sine',
+      gain: 0.045,
+      attack: 0.05,
+    });
+  });
+}
 
 // Сцена -> активные слои
 const SCENES = {
   chess: ['melody', 'pad', 'bass'],
   cats: ['melody', 'pad', 'bass', 'harp'],
-  minigame: ['melody', 'pad', 'bass', 'bells'],
-  letter: ['melody', 'pad', 'bass', 'strings'],
+  minigame: ['drive', 'pulse', 'bells'],
+  letter: ['softPad', 'softStrings', 'harpSoft'],
 };
 
 // Планирует одну ноту на шине слоя
