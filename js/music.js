@@ -986,6 +986,66 @@ function playCatDuckSound() {
   noise.stop(now + dur + 0.02);
 }
 
+// MINI: грустное нисходящее «мяу» при провале котика
+function playCatFailSound() {
+  if (!audioContext) return;
+  if (audioContext.state === 'suspended') audioContext.resume();
+
+  const out = sfxOutput();
+  const now = audioContext.currentTime + 0.01;
+
+  // «Мяу»: лёгкий подъём, затем длинный нисходящий слайд
+  const osc = audioContext.createOscillator();
+  const oscGain = audioContext.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(660, now);
+  osc.frequency.linearRampToValueAtTime(700, now + 0.12);
+  osc.frequency.exponentialRampToValueAtTime(240, now + 1.0);
+
+  // Лёгкое вибрато — «мяукающая» дрожь
+  const vibrato = audioContext.createOscillator();
+  const vibratoGain = audioContext.createGain();
+  vibrato.type = 'sine';
+  vibrato.frequency.value = 7;
+  vibratoGain.gain.value = 14;
+  vibrato.connect(vibratoGain);
+  vibratoGain.connect(osc.frequency);
+
+  // Мягкий фильтр, чтобы «мяу» не звучало резко
+  const filter = audioContext.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(1800, now);
+  filter.frequency.exponentialRampToValueAtTime(700, now + 1.0);
+  filter.Q.value = 1;
+
+  oscGain.gain.setValueAtTime(0.0001, now);
+  oscGain.gain.linearRampToValueAtTime(0.16, now + 0.06);
+  oscGain.gain.setValueAtTime(0.16, now + 0.2);
+  oscGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.05);
+
+  osc.connect(filter);
+  filter.connect(oscGain);
+  oscGain.connect(out);
+  osc.start(now);
+  osc.stop(now + 1.1);
+  vibrato.start(now);
+  vibrato.stop(now + 1.1);
+
+  // Комичный «спад» в конце
+  const slide = audioContext.createOscillator();
+  const slideGain = audioContext.createGain();
+  slide.type = 'triangle';
+  slide.frequency.setValueAtTime(300, now + 0.9);
+  slide.frequency.exponentialRampToValueAtTime(120, now + 1.25);
+  slideGain.gain.setValueAtTime(0.0001, now + 0.9);
+  slideGain.gain.linearRampToValueAtTime(0.09, now + 0.95);
+  slideGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.3);
+  slide.connect(slideGain);
+  slideGain.connect(out);
+  slide.start(now + 0.9);
+  slide.stop(now + 1.35);
+}
+
 // PISMO-2: тихий «царапок» пера под печатный эффект письма
 function playTypingSound() {
   if (!audioContext) return;

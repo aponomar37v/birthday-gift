@@ -409,6 +409,9 @@ function gameOver() {
   const errorEl = document.getElementById('minigameError');
   if (errorEl) errorEl.textContent = 'Ой! Котик споткнулся 🙀 Попробуй ещё раз!';
 
+  // Звук провала — грустное «мяу»
+  playCatFailSound();
+
   // Показываем кнопку рестарта
   sceneTimeout(() => {
     const game = document.getElementById('obstacleGame');
