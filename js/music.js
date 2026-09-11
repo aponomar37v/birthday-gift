@@ -1,14 +1,13 @@
 // ===== Музыка: сказочный вальс со слоями и своим темпом у сцен (MUZ-1..3) =====
 let audioContext = null;
-let musicGainNode = null;    // мастер-громкость
-let musicLoopTimer = null;   // таймер постановки следующего проигрыша
-let activeOscillators = new Set();  // ноты, которые ещё звучат
+let musicGainNode = null;    // мастер-громкость музыки
+let sfxGain = null;          // шина одношотов и интерфейсных звуков
+let masterOut = null;        // общий выход: лимитер -> destination
+let reverbSend = null;       // посыл на общую реверберацию
 let currentTheme = null;     // сцена, которая играет сейчас
 let pendingTheme = 'chess';  // сцена для запуска (до первого жеста)
 let musicStarted = false;
 let layerGains = {};         // слой -> GainNode (включает/выключает слой)
-let loopStartTime = 0;       // время начала текущего проигрыша (audio time)
-let passIndex = 0;           // номер проигрыша (для вариаций на чётных)
 
 // --- Размер вальса: 3/4, ~90 BPM, 16 тактов (~32 с) ---
 const BPM = 90;
@@ -432,53 +431,119 @@ function scheduleNote(note, time, destination) {
 
   osc.start(time);
   osc.stop(time + note.dur + 0.02);
-
-  activeOscillators.add(osc);
-  osc.onended = () => activeOscillators.delete(osc);
 }
 
-// Планирует один проигрыш всего трека (все слои) от времени start.
-// useVariant — на чётных проходах часть слоёв берёт альтернативный рисунок.
-function schedulePass(startTime, useVariant) {
+// Предрассчитанные события прохода (обычный и вариативный) — плоские списки,
+// отсортированные по времени. Планировщик ставит ноты окнами с опережением.
+function buildPassEvents(useVariant) {
+  const events = [];
   Object.keys(LAYERS).forEach((layer) => {
-    const destination = layerGains[layer];
-    if (!destination) return;
     const variant = VARIANTS[layer];
     const notes = (useVariant && variant && variant.length) ? variant : LAYERS[layer];
-    notes.forEach((note) => scheduleNote(note, startTime + note.t, destination));
+    notes.forEach((note) => events.push({ layer: layer, note: note, t: note.t }));
   });
+  events.sort((a, b) => a.t - b.t);
+  return events;
 }
 
-// Бесшовно ставит следующий проигрыш заранее (без паузы между итерациями)
-function scheduleNextPass() {
+const PASS_EVENTS = [buildPassEvents(false), buildPassEvents(true)];
+
+// Окно планирования: ноты ставятся заранее на SCHEDULE_LOOKAHEAD секунд вперёд,
+// но не весь 32-секундный проход разом (иначе сотни осцилляторов на пике).
+const SCHEDULE_LOOKAHEAD = 1.5;
+const SCHEDULE_INTERVAL = 250;
+let schedulerTimer = null;
+let passIndex = 0;
+let passStartTime = 0;   // аудио-время начала текущего прохода
+let passEventIndex = 0;
+let passEvents = PASS_EVENTS[0];
+
+function resetScheduler(now) {
+  passIndex = 0;
+  passStartTime = now + 0.05;
+  passEventIndex = 0;
+  passEvents = PASS_EVENTS[0];
+}
+
+function advancePass() {
   passIndex++;
-  loopStartTime += LOOP_LEN;
-  schedulePass(loopStartTime, passIndex % 2 === 1);
-  musicLoopTimer = setTimeout(scheduleNextPass, (LOOP_LEN - 1) * 1000);
+  passStartTime += LOOP_LEN;
+  passEventIndex = 0;
+  passEvents = PASS_EVENTS[passIndex % 2];
+}
+
+// Ставит ноты, попадающие в окно опережения, и заранее переходит к следующему проходу
+function schedulerTick() {
+  if (!audioContext) return;
+  const now = audioContext.currentTime;
+  const horizon = now + SCHEDULE_LOOKAHEAD;
+
+  // Вкладка была в фоне: проход «уехал» в прошлое — перескакиваем вперёд
+  if (passStartTime + LOOP_LEN < now) {
+    const behind = Math.floor((now - passStartTime) / LOOP_LEN);
+    passIndex += behind;
+    passStartTime += behind * LOOP_LEN;
+    passEventIndex = 0;
+    passEvents = PASS_EVENTS[passIndex % 2];
+  }
+
+  while (passEventIndex < passEvents.length) {
+    const event = passEvents[passEventIndex];
+    const time = passStartTime + event.t;
+    if (time > horizon) break;
+    const destination = layerGains[event.layer];
+    if (destination && time >= now - 0.1) {
+      scheduleNote(event.note, time, destination);
+    }
+    passEventIndex++;
+  }
+
+  if (passEventIndex >= passEvents.length && passStartTime + LOOP_LEN <= horizon) {
+    advancePass();
+  }
 }
 
 function startMusicLoop() {
-  if (musicLoopTimer) {
-    clearTimeout(musicLoopTimer);
-    musicLoopTimer = null;
+  if (schedulerTimer) {
+    clearInterval(schedulerTimer);
+    schedulerTimer = null;
   }
-  passIndex = 0;
-  loopStartTime = audioContext.currentTime + 0.05;
-  schedulePass(loopStartTime, false);
-  musicLoopTimer = setTimeout(scheduleNextPass, (LOOP_LEN - 1) * 1000);
+  resetScheduler(audioContext.currentTime);
+  schedulerTick();
+  schedulerTimer = setInterval(schedulerTick, SCHEDULE_INTERVAL);
 }
 
-// Плавно меняет громкость слоя
-function fadeLayer(layer, target, seconds) {
+// Ближайшая музыкальная граница (unit — размер фразы в секундах).
+// Нужна, чтобы новая тема входила с начала такта/фразы, а не с середины.
+function timeToNextBoundary(unit) {
+  const now = audioContext.currentTime;
+  const elapsed = now - passStartTime;
+  let next = Math.ceil(elapsed / unit) * unit;
+  if (next >= LOOP_LEN) next = LOOP_LEN; // следующая граница — начало следующего прохода
+  return passStartTime + Math.max(next, 0.05);
+}
+
+function phraseUnitFor(name) {
+  // Котики: фраза из 4 тактов по 4/4, у остальных — такт вальса
+  return name === 'cats' ? CATS_BAR * 4 : BAR;
+}
+
+// Плавно меняет громкость слоя. startAt — аудио-время начала рампы
+// (по умолчанию — сейчас); так смена темы может быть выровнена по такту.
+function fadeLayer(layer, target, seconds, startAt) {
   const g = layerGains[layer];
   if (!g) return;
   const now = audioContext.currentTime;
+  const current = g.gain.value;
+  const begin = startAt && startAt > now ? startAt : now;
   g.gain.cancelScheduledValues(now);
-  g.gain.setValueAtTime(g.gain.value, now);
-  g.gain.linearRampToValueAtTime(target, now + seconds);
+  g.gain.setValueAtTime(current, now);
+  if (begin > now) g.gain.setValueAtTime(current, begin);
+  g.gain.linearRampToValueAtTime(target, begin + seconds);
 }
 
-// Смена сцены: трек не прерывается, просто добавляются/убираются слои
+// Смена сцены: трек не прерывается, просто добавляются/убираются слои.
+// Слои входят с ближайшей границы такта (котики — с начала фразы).
 function setTheme(name) {
   pendingTheme = name;
   if (!audioContext || !musicGainNode) return; // музыка ещё не запущена — запомнили
@@ -487,9 +552,10 @@ function setTheme(name) {
   currentTheme = name;
   const active = SCENES[name] || SCENES.chess;
   const scale = SCENE_GAIN[name] != null ? SCENE_GAIN[name] : 1;
+  const startAt = timeToNextBoundary(phraseUnitFor(name));
   Object.keys(layerGains).forEach((layer) => {
     const target = active.indexOf(layer) !== -1 ? scale : 0;
-    fadeLayer(layer, target, 1.5);
+    fadeLayer(layer, target, 1.5, startAt);
   });
 }
 
@@ -501,7 +567,7 @@ function playCheckmateChime() {
   const now = audioContext.currentTime + 0.02;
   const bus = audioContext.createGain();
   bus.gain.setValueAtTime(1, now);
-  bus.connect(audioContext.destination);
+  bus.connect(sfxOutput());
 
   [1046.50, 1318.51, 1567.98].forEach((freq, i) => {
     const t = now + i * 0.13;
@@ -534,7 +600,7 @@ function playGreetingChime() {
   const now = audioContext.currentTime + 0.02;
   const bus = audioContext.createGain();
   bus.gain.setValueAtTime(0.9, now);
-  bus.connect(audioContext.destination);
+  bus.connect(sfxOutput());
 
   // Восходящее арпеджио фа-мажор
   [698.46, 880.00, 1046.50, 1396.91].forEach((freq, i) => {
@@ -587,7 +653,7 @@ function playFinishFanfare() {
   const now = audioContext.currentTime + 0.02;
   const bus = audioContext.createGain();
   bus.gain.setValueAtTime(0.9, now);
-  bus.connect(audioContext.destination);
+  bus.connect(sfxOutput());
 
   // Восходящая ля-минорная гамма на две октавы
   const scale = [440.00, 493.88, 523.25, 587.33, 659.25, 698.46, 783.99, 880.00];
@@ -623,7 +689,7 @@ function playFinishChord() {
   const now = audioContext.currentTime + 0.02;
   const bus = audioContext.createGain();
   bus.gain.setValueAtTime(1, now);
-  bus.connect(audioContext.destination);
+  bus.connect(sfxOutput());
 
   // Мажорный аккорд (до-мажор) — праздничный удар
   [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
@@ -662,7 +728,7 @@ function playLetterTransition(duration) {
   riserGain.gain.setValueAtTime(0.0001, now);
   riserGain.gain.exponentialRampToValueAtTime(0.13, end - 0.1);
   riserGain.gain.exponentialRampToValueAtTime(0.0001, end + 0.05);
-  riserGain.connect(audioContext.destination);
+  riserGain.connect(sfxOutput());
 
   const filter = audioContext.createBiquadFilter();
   filter.type = 'lowpass';
@@ -689,7 +755,7 @@ function playLetterTransition(duration) {
   hitGain.gain.linearRampToValueAtTime(0.22, end + 0.05);
   hitGain.gain.exponentialRampToValueAtTime(0.0001, end + 1.2);
   hit.connect(hitGain);
-  hitGain.connect(audioContext.destination);
+  hitGain.connect(sfxOutput());
   hit.start(end);
   hit.stop(end + 1.3);
 }
@@ -706,7 +772,7 @@ function playCatsTransitionSound() {
 
   const bus = audioContext.createGain();
   bus.gain.setValueAtTime(1, now);
-  bus.connect(audioContext.destination);
+  bus.connect(sfxOutput());
 
   // Гул: пила через раскрывающийся lowpass, медленно поднимается по высоте
   const rumbleGain = audioContext.createGain();
@@ -763,11 +829,60 @@ function playCatsTransitionSound() {
   }, (RISER + 3.8) * 1000);
 }
 
-// Плавно убирает все слои, не меняя текущую тему.
-// Тема вернёт слои при следующем setTheme (например, 'cats').
+// Плавно убирает все слои для перехода (паузы) между сценами.
+// Тема вернёт слои при следующем setTheme (в том числе с тем же именем).
 function duckMusic(seconds) {
   if (!audioContext || !musicGainNode) return;
   Object.keys(layerGains).forEach((layer) => fadeLayer(layer, 0, seconds));
+  // Сбрасываем тему, чтобы следующий setTheme (даже с тем же именем) вернул слои
+  currentTheme = null;
+}
+
+// ===== Одношоты и интерфейсные звуки =====
+// Общий выход для эффектов: своя шина, чтобы не перегружать мастер музыки.
+function sfxOutput() {
+  return sfxGain || audioContext.destination;
+}
+
+// MUZ-13: короткие звуки ходов в шахматах
+function playChessSound(kind) {
+  if (!audioContext) return;
+  if (audioContext.state === 'suspended') audioContext.resume();
+
+  const out = sfxOutput();
+
+  function blip(freq, at, dur, gain, type) {
+    const osc = audioContext.createOscillator();
+    const g = audioContext.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq, at);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(gain, at + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(at);
+    osc.stop(at + dur + 0.02);
+  }
+
+  const now = audioContext.currentTime + 0.01;
+  switch (kind) {
+    case 'select':
+      blip(660, now, 0.09, 0.10);
+      break;
+    case 'move':
+      blip(440, now, 0.12, 0.12, 'triangle');
+      break;
+    case 'capture':
+      blip(520, now, 0.10, 0.13, 'triangle');
+      blip(330, now + 0.07, 0.16, 0.11, 'triangle');
+      break;
+    case 'error':
+      blip(180, now, 0.18, 0.10, 'square');
+      break;
+    default:
+      blip(440, now, 0.1, 0.1, 'triangle');
+  }
 }
 
 // Автозапуск музыки при первом действии пользователя (обходит autoplay-политику)
@@ -780,6 +895,38 @@ function setupMusicAutostart() {
   events.forEach((ev) => document.addEventListener(ev, handler, true));
 }
 
+// Общий мастер-чейн: мягкий лимитер + лёгкая реверберация (импульс генерируем сами)
+function createMasterChain() {
+  const limiter = audioContext.createDynamicsCompressor();
+  limiter.threshold.value = -6;
+  limiter.knee.value = 6;
+  limiter.ratio.value = 12;
+  limiter.attack.value = 0.003;
+  limiter.release.value = 0.25;
+  limiter.connect(audioContext.destination);
+  masterOut = limiter;
+
+  const reverb = audioContext.createConvolver();
+  reverb.buffer = createReverbImpulse(2.4, 2.5);
+  reverbSend = audioContext.createGain();
+  reverbSend.gain.value = 0.12;
+  reverbSend.connect(reverb);
+  reverb.connect(limiter);
+}
+
+function createReverbImpulse(seconds, decay) {
+  const rate = audioContext.sampleRate;
+  const length = Math.max(1, Math.floor(rate * seconds));
+  const impulse = audioContext.createBuffer(2, length, rate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = impulse.getChannelData(ch);
+    for (let i = 0; i < length; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+    }
+  }
+  return impulse;
+}
+
 function startMusic() {
   if (musicStarted) return;
 
@@ -787,8 +934,18 @@ function startMusic() {
     audioContext = new (window.AudioContext || window.webkitAudioContext)();
     if (audioContext.state === 'suspended') audioContext.resume();
 
+    createMasterChain();
+
+    // Мастер-громкость музыки + посыл на реверберацию
     musicGainNode = audioContext.createGain();
-    musicGainNode.connect(audioContext.destination);
+    musicGainNode.connect(masterOut);
+    musicGainNode.connect(reverbSend);
+
+    // Отдельная шина одношотов/интерфейсных звуков
+    sfxGain = audioContext.createGain();
+    sfxGain.gain.value = 0.4;
+    sfxGain.connect(masterOut);
+    sfxGain.connect(reverbSend);
 
     // Fade-in мастера 2 сек
     musicGainNode.gain.setValueAtTime(0, audioContext.currentTime);
@@ -820,6 +977,11 @@ function startMusic() {
     currentTheme = null;
     startMusicLoop();
     setTheme(pendingTheme || 'chess');
+
+    // После сворачивания вкладки подтягиваем планировщик
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && audioContext) schedulerTick();
+    });
   } catch (e) {
     // Web Audio API не поддерживается — тихо игнорируем
   }
