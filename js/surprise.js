@@ -48,23 +48,33 @@ function startSurprise() {
       setTimeout(() => surpriseDim.remove(), 1600);
     }
 
-    // Этап 1: Фигуры разлетаются как звёзды (плавно и нежно)
-    pieces.forEach((piece, i) => {
+    // Этап 1: Фигуры сходятся от краёв доски к центру как звёзды (плавно и нежно)
+    // Порядок исчезновения: сначала крайние фигуры, последними — центральные
+    const pieceData = pieces.map((piece) => {
       const pieceRect = piece.getBoundingClientRect();
       const pieceX = pieceRect.left + pieceRect.width / 2;
       const pieceY = pieceRect.top + pieceRect.height / 2;
+      return {
+        piece: piece,
+        pieceX: pieceX,
+        pieceY: pieceY,
+        dist: Math.hypot(pieceX - centerX, pieceY - centerY),
+      };
+    });
+    const maxPieceDist = Math.max(...pieceData.map((d) => d.dist), 1);
 
-      // Направление от центра к фигуре + случайный разброс
-      const angle = Math.atan2(pieceY - centerY, pieceX - centerX) + (Math.random() - 0.5) * 0.6;
-      const distance = 350 + Math.random() * 450;
+    pieceData.forEach(({ piece, pieceX, pieceY, dist }) => {
+      // Направление от фигуры к центру + случайный разброс
+      const angle = Math.atan2(centerY - pieceY, centerX - pieceX) + (Math.random() - 0.5) * 0.5;
+      const distance = dist + Math.random() * 80;
 
       const endX = Math.cos(angle) * distance;
       const endY = Math.sin(angle) * distance;
       const rotation = (Math.random() - 0.5) * 720;
       const duration = 3500 + Math.random() * 700;
 
-      // Задержка для эффекта волны (более плавная)
-      const delay = i * 250;
+      // Задержка по удалённости от центра: крайние фигуры исчезают первыми
+      const delay = (maxPieceDist - dist) * 1.6;
 
       piece.style.transition = `transform ${duration}ms cubic-bezier(0.25, 0.1, 0.25, 1), opacity ${duration * 0.8}ms ease`;
       piece.style.transitionDelay = `${delay}ms`;
@@ -80,21 +90,29 @@ function startSurprise() {
       setTimeout(() => createSparkles(pieceX, pieceY), delay);
     });
 
-    // Этап 2: Клетки превращаются в звёзды и плавно разлетаются
+    // Этап 2: Клетки превращаются в звёзды и сходятся к центру доски
     setTimeout(() => {
       const cells = Array.from(boardElement.querySelectorAll('.cell'));
 
-      cells.forEach((cell, i) => {
+      // Порядок исчезновения: сначала крайние клетки, последними — центральные
+      const cellData = cells.map((cell) => {
         const cellRect = cell.getBoundingClientRect();
         const cellX = cellRect.left + cellRect.width / 2;
         const cellY = cellRect.top + cellRect.height / 2;
+        return {
+          cell: cell,
+          cellRect: cellRect,
+          cellX: cellX,
+          cellY: cellY,
+          dist: Math.hypot(cellX - centerX, cellY - centerY),
+        };
+      });
+      const maxCellDist = Math.max(...cellData.map((d) => d.dist), 1);
 
-        // Направление — вверх и в стороны (к небу)
-        const angle = Math.atan2(cellY - centerY, cellX - centerX) + (Math.random() - 0.5) * 0.8;
-        const distance = 400 + Math.random() * 500;
-
-        const endX = Math.cos(angle) * distance;
-        const endY = Math.sin(angle) * distance - 100; // чуть вверх
+      cellData.forEach(({ cell, cellRect, cellX, cellY, dist }) => {
+        // Смещение к центру доски — звёзды сходятся в центр
+        const endX = centerX - cellX + (Math.random() - 0.5) * 40;
+        const endY = centerY - cellY + (Math.random() - 0.5) * 40;
 
         // Плавное появление звезды
         const star = document.createElement('div');
@@ -115,6 +133,9 @@ function startSurprise() {
         `;
         document.body.appendChild(star);
 
+        // Задержка по удалённости от центра: крайние клетки исчезают первыми
+        const delay = (maxCellDist - dist) * 1.6 + Math.random() * 120;
+
         // Сначала звезда проявляется
         requestAnimationFrame(() => {
           star.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
@@ -122,20 +143,21 @@ function startSurprise() {
           star.style.transform = 'scale(1.2)';
         });
 
-        // Потом разлетается
+        // Потом сходится к центру
         setTimeout(() => {
           const duration = 2200 + Math.random() * 800;
-          const delay = (i % 8) * 80 + Math.random() * 150;
           star.style.transition = `all ${duration}ms cubic-bezier(0.25, 0.1, 0.25, 1)`;
           star.style.transitionDelay = `${delay}ms`;
           star.style.transform = `translate(${endX}px, ${endY}px) scale(0.2)`;
-          star.style.opacity = '0.3';
+          star.style.opacity = '0';
           setTimeout(() => star.remove(), duration + delay + 200);
         }, 600);
 
-        // Скрываем оригинальную клетку
-        cell.style.transition = 'opacity 0.8s ease';
-        cell.style.opacity = '0';
+        // Скрываем оригинальную клетку вслед за её звездой
+        setTimeout(() => {
+          cell.style.transition = 'opacity 0.5s ease';
+          cell.style.opacity = '0';
+        }, 600 + delay);
       });
 
       // Доска плавно растворяется
@@ -262,27 +284,24 @@ function showCatsWithStarAssembly() {
   // Данные котиков
   const cats = [
     {
-      name: 'Абрикос',
       color: 'orange',
       flowers: '🌹🌹🌹🌹🌹🌹🌹',
-      tooltip: 'Хочу сказать кое-что важное... 🧡',
-      dialog: 'Катерина, ты — самый тёплый свет в моей жизни, как утреннее солнце',
+      tooltip: 'Мур~',
+      dialog: 'Катерина, рядом с тобой даже вредный рыжий кот становится самым ласковым на свете',
       pos: 1,
     },
     {
-      name: 'Серебро',
       color: 'grey',
       flowers: '🌷🌷🌷🌷🌷🌷🌷',
-      tooltip: 'Мяу! Есть секрет 🐱',
-      dialog: 'Рядом с тобой даже самая тихая ночь наполняется смыслом',
+      tooltip: 'Мрр…',
+      dialog: 'В тебе, Катерина, столько света, что даже я, старый кот, мурлычу без повода',
       pos: 2,
     },
     {
-      name: 'Малинка',
       color: 'pink',
       flowers: '🌺🌺🌺🌺🌺🌺🌺',
-      tooltip: 'Подойди ближе! ✨',
-      dialog: 'Ты — нежность, которая делает каждый мой день лучше',
+      tooltip: 'Мяу!',
+      dialog: 'Катерина, желаю, чтобы желания сбывались быстрее, чем я сметаю сметану со стола!',
       pos: 3,
     },
   ];
@@ -338,9 +357,12 @@ function showCatsWithStarAssembly() {
           <div class="cat__whiskers cat__whiskers--left"></div>
           <div class="cat__whiskers cat__whiskers--right"></div>
         </div>
+        <div class="cat__paws">
+          <div class="cat__paw cat__paw--left"></div>
+          <div class="cat__paw cat__paw--right"></div>
+        </div>
         <div class="cat__tail"></div>
       </div>
-      <span class="cat__name">${cat.name}</span>
       <div class="cat__flowers">${cat.flowers}</div>
     `;
 

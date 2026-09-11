@@ -261,6 +261,7 @@ function makeMove(fromRow, fromCol, toRow, toCol) {
     // Мат! Задача решена
     renderBoard();
     playSuccessAnimation(toRow, toCol);
+    playCheckmateChime();
     showCosmicPopup('Мат! 🎉 Задача решена!', 2500);
     showMessage('Мат! 🎉 Задача решена!');
     solvedCount++;

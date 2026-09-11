@@ -228,21 +228,28 @@ function checkCollisions() {
   for (const obs of state.obstacles) {
     const obsRect = shrinkRect(obs.el.getBoundingClientRect(), 0.65);
 
-    // Проверка пересечения
+    // Горизонтальное пересечение
     const overlapX = catRect.right > obsRect.left && catRect.left < obsRect.right;
-    const overlapY = catRect.bottom > obsRect.top && catRect.top < obsRect.bottom;
+    if (!overlapX) continue;
 
-    if (overlapX && overlapY) {
-      // Проверяем, спасает ли прыжок/присед
-      if (obs.type === 'ground' && state.catY < -30) {
-        continue; // Перепрыгнул
-      }
-      if (obs.type === 'air' && state.catScaleY < 0.7) {
+    if (obs.type === 'air') {
+      // Воздушное препятствие проходится только приседом:
+      // прыжок над ним не засчитывается и не спасает
+      if (state.catScaleY < 0.7) {
         continue; // Пригнулся
       }
       gameOver();
       return;
     }
+
+    // Наземное препятствие: нужно именно перепрыгнуть
+    const overlapY = catRect.bottom > obsRect.top && catRect.top < obsRect.bottom;
+    if (!overlapY) continue; // Уже пролетел выше препятствия
+    if (state.catY < -30) {
+      continue; // Перепрыгнул
+    }
+    gameOver();
+    return;
   }
 }
 
@@ -356,7 +363,7 @@ function minigameWin() {
   setTimeout(() => {
     showLetter();
     cleanupMinigame();
-  }, 2300);
+  }, 4000);
 }
 
 function resetMinigame() {

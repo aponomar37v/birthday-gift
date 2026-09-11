@@ -588,9 +588,47 @@ body::before {
   animation: catSway 3s ease-in-out infinite;
 }
 
-.cat--orange .cat__body { background: #f5a623; }
-.cat--grey .cat__body { background: #8e9aaf; }
-.cat--pink .cat__body { background: #ff6b9d; }
+/* Светлый живот-«манишка» */
+.cat__body::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  width: 42px;
+  height: 46px;
+  background: rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* Окрас тела: у всех котиков — пятна */
+.cat--orange .cat__body {
+  background-color: #f5a623;
+  background-image:
+    radial-gradient(circle 7px at 20% 34%, rgba(190, 100, 10, 0.42) 99%, transparent 100%),
+    radial-gradient(circle 6px at 78% 28%, rgba(190, 100, 10, 0.38) 99%, transparent 100%),
+    radial-gradient(circle 8px at 30% 64%, rgba(190, 100, 10, 0.36) 99%, transparent 100%),
+    radial-gradient(circle 6px at 72% 70%, rgba(190, 100, 10, 0.32) 99%, transparent 100%);
+}
+
+.cat--grey .cat__body {
+  background-color: #8e9aaf;
+  background-image:
+    radial-gradient(circle 6px at 16% 38%, rgba(70, 80, 100, 0.4) 99%, transparent 100%),
+    radial-gradient(circle 5px at 84% 30%, rgba(70, 80, 100, 0.35) 99%, transparent 100%),
+    radial-gradient(circle 7px at 26% 66%, rgba(70, 80, 100, 0.35) 99%, transparent 100%),
+    radial-gradient(circle 5px at 74% 70%, rgba(70, 80, 100, 0.3) 99%, transparent 100%);
+}
+
+.cat--pink .cat__body {
+  background-color: #ff6b9d;
+  background-image:
+    radial-gradient(circle 6px at 16% 38%, rgba(255, 255, 255, 0.35) 99%, transparent 100%),
+    radial-gradient(circle 5px at 84% 30%, rgba(255, 255, 255, 0.3) 99%, transparent 100%),
+    radial-gradient(circle 7px at 26% 66%, rgba(255, 255, 255, 0.28) 99%, transparent 100%),
+    radial-gradient(circle 5px at 74% 70%, rgba(255, 255, 255, 0.25) 99%, transparent 100%);
+}
 
 .cat__head {
   position: absolute;
@@ -604,9 +642,25 @@ body::before {
   box-sizing: border-box;
 }
 
-.cat--orange .cat__head { background: #f5a623; border-color: #d4891a; }
-.cat--grey .cat__head { background: #8e9aaf; border-color: #6d7a8f; }
-.cat--pink .cat__head { background: #ff6b9d; border-color: #e04d7e; }
+.cat--orange .cat__head {
+  background-color: #f5a623;
+  border-color: #d4891a;
+  background-image:
+    radial-gradient(circle 5px at 30% 24%, rgba(190, 100, 10, 0.42) 99%, transparent 100%),
+    radial-gradient(circle 4px at 70% 32%, rgba(190, 100, 10, 0.34) 99%, transparent 100%);
+}
+
+.cat--grey .cat__head {
+  background-color: #8e9aaf;
+  border-color: #6d7a8f;
+  background-image: radial-gradient(circle 4px at 32% 22%, rgba(70, 80, 100, 0.4) 99%, transparent 100%);
+}
+
+.cat--pink .cat__head {
+  background-color: #ff6b9d;
+  border-color: #e04d7e;
+  background-image: radial-gradient(circle 4px at 32% 22%, rgba(255, 255, 255, 0.35) 99%, transparent 100%);
+}
 
 .cat__ear {
   position: absolute;
@@ -648,6 +702,28 @@ body::before {
 
 .cat__eye--left { left: 16px; }
 .cat__eye--right { right: 16px; }
+
+/* Реснички над глазом */
+.cat__eye::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 1px;
+  width: 2px;
+  height: 6px;
+  background: #333;
+  border-radius: 2px;
+  transform: rotate(-24deg);
+  transform-origin: bottom center;
+  box-shadow: 5px -3px 0 0 #333, 9px -1px 0 0 #333;
+}
+
+.cat__eye--right::before {
+  left: auto;
+  right: 1px;
+  transform: rotate(24deg);
+  box-shadow: -5px -3px 0 0 #333, -9px -1px 0 0 #333;
+}
 
 .cat__eye::after {
   content: '';
@@ -695,26 +771,69 @@ body::before {
 
 .cat__tail {
   position: absolute;
-  bottom: 10px;
-  right: -20px;
-  width: 30px;
-  height: 12px;
+  bottom: 12px;
+  right: -22px;
+  width: 34px;
+  height: 14px;
   border-radius: 50%;
   transform-origin: left center;
   animation: catTailWag 1.5s ease-in-out infinite;
+}
+
+/* Пушистые бугорки по всей длине хвоста */
+.cat__tail::before {
+  content: '';
+  position: absolute;
+  inset: -7px -4px;
+  border-radius: 50%;
+  background: inherit;
+  filter: brightness(1.07);
+}
+
+/* Пушистый кончик */
+.cat__tail::after {
+  content: '';
+  position: absolute;
+  right: -13px;
+  top: -9px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: inherit;
 }
 
 .cat--orange .cat__tail { background: #f5a623; }
 .cat--grey .cat__tail { background: #8e9aaf; }
 .cat--pink .cat__tail { background: #ff6b9d; }
 
-.cat__name {
-  margin-top: 8px;
-  font-size: 1rem;
-  font-weight: 600;
-  color: #fff;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+/* Лапки с подушечками */
+.cat__paws {
+  position: absolute;
+  bottom: -7px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 14px;
+  z-index: 2;
 }
+
+.cat__paw {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 50% 50% 45% 45%;
+  background-color: #ffd9a0;
+  background-image:
+    radial-gradient(circle 3px at 30% 38%, #ff8fab 99%, transparent 100%),
+    radial-gradient(circle 3px at 50% 28%, #ff8fab 99%, transparent 100%),
+    radial-gradient(circle 3px at 70% 38%, #ff8fab 99%, transparent 100%),
+    radial-gradient(ellipse 9px 7px at 50% 74%, #ff8fab 99%, transparent 100%);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.08);
+}
+
+.cat--orange .cat__paw { background-color: #ffd9a0; }
+.cat--grey .cat__paw { background-color: #d7dde8; }
+.cat--pink .cat__paw { background-color: #ffc2d9; }
 
 .cat__flowers {
   display: flex;

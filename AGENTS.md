@@ -6,6 +6,9 @@ no build, package manager, tests, lint, or CI. To run, open `index.html` in a
 browser (network needed for the Google `Caveat` font). Verify changes manually;
 for a quick syntax check run `node --check js/<file>.js`.
 
+Target platform is **desktop browsers only** (mouse + keyboard). Phones/tablets
+are out of scope: mobile/tablet adaptivity is not required.
+
 ## Structure
 - `index.html` — page shell, inline `<symbol>` SVG chess pieces, and the scene
   layers: `#sky`, `#catsLayer`, `#minigameLayer`, `#letterLayer`, plus
@@ -17,7 +20,7 @@ for a quick syntax check run `node --check js/<file>.js`.
   - `surprise.js` — `startSurprise`, sparkles, starry sky, cats
   - `minigame.js` — the obstacle minigame + finish celebration
   - `letter.js` — letter + typewriter
-  - `music.js` — Web Audio theme engine (`THEMES`)
+  - `music.js` — Web Audio engine: один непрерывный трек + слои сцен, перезвон при мате
   - `debug.js` — `dev` debug mode
   - `main.js` — bootstrap; **must be loaded last**
 - `TODO.md` — task backlog (see "Working with TODO").
@@ -36,19 +39,23 @@ for a quick syntax check run `node --check js/<file>.js`.
 - Chess is custom (`getValidMoves`, `isCheckmate`, ...). Board is 8×8, row 0 =
   rank 8, white moves up (direction `-1`). Only white moves; black pieces are
   static. Puzzles live in `PUZZLES`; use `extraPieces` for pieces off the grid.
-- Music is synthesized with the Web Audio API (`THEMES`: 4 stage themes that
-  loop with a 2s pause and crossfade on scene change); there are no audio files.
-  It starts on the first user gesture, plays indefinitely and has no mute button.
+- Music is synthesized with the Web Audio API: one seamless looping track
+  (`LAYERS`: melody/pad/arp/rhythm/harmony) whose layers fade in and out per
+  scene (`SCENES`); there are no audio files. `playCheckmateChime()` adds a soft
+  bell on mate. It starts on the first user gesture, plays indefinitely and has
+  no mute button.
   The letter is the last scene, so no fade-out is needed.
 
 ## Working with TODO.md
 `TODO.md` holds tasks only; architecture and conventions live here, history in git.
-- Item format: `- [ ] 🟡 Short title — what and where (file/function)`.
+- Sections are features/scenes: `## Шахматы` (SHAH), `## Котики` (KOT),
+  `## Мини-игра` (MINI), `## Письмо` (PISMO), `## Музыка` (MUZ), `## Прочее` (OBSH).
+- Item format: `- 🟡 SHAH-1 Short title — what and where (file/function)`.
 - Priorities: 🔴 high · 🟡 medium · 🟢 low · 🐛 bug.
-- Sections: `## Backlog` (ordered by priority), `## Идеи` (unsorted someday),
-  `## Сделано` (done, dated). There is no "in progress" section.
+- No "done" or "ideas" section and no status: completed items are deleted
+  (history stays in git); ideas are turned into tasks immediately.
+- IDs are per feature: use the next number after the last ID in the section.
 - Update `TODO.md` in the same change as the code.
-- On completion: check `[x]` and move the item to `## Сделано` with the date.
 - Clarify unclear tasks with the user instead of guessing.
 
 ## Conventions / gotchas
