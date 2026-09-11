@@ -1079,13 +1079,25 @@ body::before {
 
 .confetti {
   position: absolute;
-  top: -20px;
-  animation: confettiFall linear forwards;
+  left: 50%;
+  top: 55%;
+  font-size: 1.4rem;
+  pointer-events: none;
+  animation: confettiBurst ease-out forwards;
 }
 
-@keyframes confettiFall {
-  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
-  100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+/* Взрыв конфетти из центра экрана */
+@keyframes confettiBurst {
+  0% {
+    transform: translate(-50%, -50%) translate(0, 0) rotate(0deg) scale(0.5);
+    opacity: 0;
+  }
+  12% { opacity: 1; }
+  70% { opacity: 1; }
+  100% {
+    transform: translate(-50%, -50%) translate(var(--tx), var(--ty)) rotate(var(--rot)) scale(1.1);
+    opacity: 0;
+  }
 }
 
 .minigame__title {
@@ -1237,6 +1249,19 @@ body::before {
   z-index: 2;
   filter: drop-shadow(0 2px 6px rgba(0,0,0,0.4));
   will-change: transform;
+}
+
+/* Котик-победитель: прыгает и сияет золотом */
+.obstacle-game__cat--win {
+  z-index: 3;
+  animation: catWin 0.7s ease-in-out infinite;
+  filter: drop-shadow(0 0 14px rgba(255, 215, 0, 0.95));
+}
+
+@keyframes catWin {
+  0%, 100% { transform: translateY(0) scale(1); }
+  30% { transform: translateY(-20px) scale(1.18); }
+  60% { transform: translateY(0) scale(1.05); }
 }
 
 .obstacle-game__goal {

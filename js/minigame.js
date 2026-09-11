@@ -377,6 +377,14 @@ function showFinishCelebration() {
   layer.appendChild(finish);
   requestAnimationFrame(() => finish.classList.add('finish-title--visible'));
 
+  // Акцент на котике-победителе: прыжок и золотое сияние
+  const cat = document.getElementById('obstacleCat');
+  if (cat) {
+    cat.style.transform = '';
+    cat.classList.add('obstacle-game__cat--win');
+  }
+
+  // Взрыв конфетти из центра экрана
   const burst = document.createElement('div');
   burst.className = 'finish-confetti';
   layer.appendChild(burst);
@@ -384,23 +392,31 @@ function showFinishCelebration() {
   const items = ['♥', '✦', '★', '❤', '✧', '♡', '❋', '✿'];
   const colors = ['#ff6b9d', '#f5a623', '#8e9aaf', '#ffd700', '#ff9999', '#b3cde0'];
 
-  // Все конфетти добавляем одним фрагментом, разлёт — через animation-delay
+  // Все конфетти добавляем одним фрагментом, разлёт — CSS-анимацией
   const fragment = document.createDocumentFragment();
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 80; i++) {
     const confetti = document.createElement('div');
     confetti.classList.add('confetti');
     confetti.textContent = items[Math.floor(Math.random() * items.length)];
-    confetti.style.left = Math.random() * 100 + '%';
-    confetti.style.fontSize = (1 + Math.random() * 1.5) + 'rem';
+    confetti.style.left = (50 + (Math.random() - 0.5) * 8) + '%';
+    confetti.style.top = (55 + (Math.random() - 0.5) * 8) + '%';
+    confetti.style.fontSize = (1.2 + Math.random() * 1.4) + 'rem';
     confetti.style.color = colors[Math.floor(Math.random() * colors.length)];
-    confetti.style.animationDuration = (2.5 + Math.random() * 2.5) + 's';
-    confetti.style.animationDelay = (i * 0.035 + Math.random() * 0.4) + 's';
+
+    // Разлёт веером от центра, с лёгким уклоном вниз
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 140 + Math.random() * 320;
+    confetti.style.setProperty('--tx', (Math.cos(angle) * distance).toFixed(1) + 'px');
+    confetti.style.setProperty('--ty', (Math.sin(angle) * distance * 0.7 + 120).toFixed(1) + 'px');
+    confetti.style.setProperty('--rot', (Math.random() * 720 - 360).toFixed(0) + 'deg');
+    confetti.style.animationDuration = (1.8 + Math.random() * 1.2) + 's';
+    confetti.style.animationDelay = (Math.random() * 0.25) + 's';
     fragment.appendChild(confetti);
   }
   burst.appendChild(fragment);
 
-  // Одна уборка вместо 60 таймеров
-  setTimeout(() => burst.remove(), 8000);
+  // Одна уборка вместо 80 таймеров
+  setTimeout(() => burst.remove(), 4000);
 }
 
 function minigameWin() {
@@ -417,8 +433,13 @@ function minigameWin() {
   // 5.4: празднование финиша
   showFinishCelebration();
 
-  // MINI-2: переход к письму — крешендо, короткая вспышка,
-  // пауза-интрига на звёздном небе и лишь затем проявление письма
+  // +3 с на празднование, затем — плавный переход к письму
+  setTimeout(startLetterTransition, 3000);
+}
+
+// MINI-2: переход к письму — крешендо, короткая вспышка,
+// пауза-интрига на звёздном небе и лишь затем проявление письма
+function startLetterTransition() {
   const RISER = 5000;      // крешендо-ризер и низкий удар в кульминации
   const FLASH_IN = 400;    // вспышка набирает яркость к кульминации
   const FLASH_HOLD = 300;  // короткий пик белого
