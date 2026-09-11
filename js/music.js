@@ -3,10 +3,10 @@ let audioContext = null;
 let musicGainNode = null;    // мастер-громкость музыки
 let sfxGain = null;          // шина одношотов и интерфейсных звуков
 let masterOut = null;        // общий выход: лимитер -> destination
-let reverbSend = null;       // посыл на общую реверберацию
 let currentTheme = null;     // сцена, которая играет сейчас
 let pendingTheme = 'chess';  // сцена для запуска (до первого жеста)
 let musicStarted = false;
+let musicStarting = false;   // защита от повторного запуска
 let layerGains = {};         // слой -> GainNode (включает/выключает слой)
 
 // --- Размер вальса: 3/4, ~90 BPM, 16 тактов (~32 с) ---
@@ -22,9 +22,10 @@ const MINI_STEP = MINI_BEAT / 2; // восьмая, 0.25 с
 const LETTER_BEAT = 60 / 60;     // 60 BPM, 1 с — письмо: нежно и медленно
 const LETTER_STEP = LETTER_BEAT / 2; // половинная доля, 0.5 с
 
-// --- Котики: грандиозная праздничная тема 4/4, 105 BPM (14 тактов в 32 с) ---
-const CATS_BEAT = 60 / 105;     // 0.571 с
-const CATS_BAR = CATS_BEAT * 4; // 2.286 с
+// --- Котики: мультяшно-озорной джиг 6/8, C-dur, 105 BPM (28 тактов в 32 с) ---
+const CATS_BEAT = 60 / 105;         // пунктирная четверть, ~0.571 с
+const CATS_BAR = CATS_BEAT * 2;     // такт 6/8, ~1.143 с
+const CATS_STEP = CATS_BAR / 6;     // восьмая, ~0.190 с
 
 // Гармония по тактам: Am – Dm – G – C – F – Dm – E – Am (дважды)
 const PROGRESSION = [
@@ -76,57 +77,83 @@ const MELODY_NOTES = [
   [15, 0, 880.00, 3],                                          // A5 (весь такт)
 ];
 
-// --- Котики: грандиозная праздничная тема в фа-мажоре ---
-// Гармония: F – Bb – C – F – Dm – Bb – C – F – Bb – C – Dm – Bb – C – C7 (14 тактов)
-const CATS_PROGRESSION = ['F', 'Bb', 'C', 'F', 'Dm', 'Bb', 'C', 'F', 'Bb', 'C', 'Dm', 'Bb', 'C', 'C7'];
-
-// Праздничные созвучия (с доминантсептаккордом в конце)
-const CHORDS_CATS = {
-  F:   [174.61, 220.00, 261.63],          // F3 A3 C4
-  Bb:  [233.08, 293.66, 349.23],          // Bb3 D4 F4
-  C:   [261.63, 329.63, 392.00],          // C4 E4 G4
-  Dm:  [293.66, 349.23, 440.00],          // D4 F4 A4
-  C7:  [261.63, 329.63, 392.00, 466.16],  // C4 E4 G4 Bb4
-};
-
-const CATS_ROOTS = {
-  F:  87.31,  // F2
-  Bb: 116.54, // Bb2
-  C:  130.81, // C3
-  Dm: 146.83, // D3
-  C7: 130.81, // C3
-};
-
-// Мелодия котиков: [такт, доля, частота, длительность в долях]
-const MELODY_CATS = [
-  // Фраза 1 (F – Bb – C – F)
-  [0, 0, 698.46, 1], [0, 1, 880.00, 1], [0, 2, 1046.50, 2],              // F5 A5 C6
-  [1, 0, 1174.66, 1], [1, 1, 1046.50, 1], [1, 2, 932.33, 2],             // D6 C6 Bb5
-  [2, 0, 1046.50, 1], [2, 1, 932.33, 1], [2, 2, 783.99, 2],              // C6 Bb5 G5
-  [3, 0, 880.00, 1], [3, 1, 698.46, 1], [3, 2, 523.25, 2],               // A5 F5 C5
-  // Фраза 2 (Dm – Bb – C – F)
-  [4, 0, 587.33, 1], [4, 1, 698.46, 1], [4, 2, 880.00, 2],               // D5 F5 A5
-  [5, 0, 932.33, 1], [5, 1, 880.00, 1], [5, 2, 698.46, 2],               // Bb5 A5 F5
-  [6, 0, 783.99, 1], [6, 1, 932.33, 1], [6, 2, 1046.50, 1], [6, 3, 932.33, 1], // G5 Bb5 C6 Bb5
-  [7, 0, 880.00, 1], [7, 1, 698.46, 1], [7, 2, 880.00, 2],               // A5 F5 A5
-  // Фраза 3 — грандиозное завершение (Bb – C – Dm – Bb – C – C7)
-  [8, 0, 1174.66, 1], [8, 1, 1046.50, 1], [8, 2, 932.33, 2],             // D6 C6 Bb5
-  [9, 0, 1046.50, 1], [9, 1, 932.33, 1], [9, 2, 783.99, 2],              // C6 Bb5 G5
-  [10, 0, 880.00, 1], [10, 1, 1174.66, 1], [10, 2, 880.00, 2],           // A5 D6 A5
-  [11, 0, 932.33, 1], [11, 1, 1174.66, 1], [11, 2, 932.33, 2],           // Bb5 D6 Bb5
-  [12, 0, 1046.50, 1], [12, 1, 932.33, 1], [12, 2, 783.99, 2],           // C6 Bb5 G5
-  [13, 0, 1046.50, 1], [13, 1, 783.99, 1], [13, 2, 659.25, 1], [13, 3, 783.99, 1], // C6 G5 E5 G5
+// --- Котики: мультяшно-озорной джиг в C-dur (28 тактов по 6/8) ---
+// Гармония: 7 фраз по 4 такта, арка тихо → грандиозно
+const CATS_PROGRESSION = [
+  'C', 'G/B', 'Am', 'G7',
+  'C', 'F', 'C/E', 'G7',
+  'Am', 'Em', 'F', 'G7',
+  'C', 'Am', 'Dm', 'G7',
+  'F', 'C/E', 'Dm', 'E7',
+  'F', 'G', 'Am', 'G7',
+  'F', 'G', 'C', 'C',
 ];
 
-// Вариация второй половины (для чётных проходов)
-const MELODY_CATS_B = [
-  [7, 0, 1046.50, 1], [7, 1, 880.00, 1], [7, 2, 698.46, 2],    // C6 A5 F5
-  [8, 0, 932.33, 1], [8, 1, 783.99, 1], [8, 2, 698.46, 2],     // Bb5 G5 F5
-  [9, 0, 880.00, 1], [9, 1, 698.46, 1], [9, 2, 659.25, 2],     // A5 F5 E5
-  [10, 0, 698.46, 1], [10, 1, 880.00, 1], [10, 2, 1046.50, 2], // F5 A5 C6
-  [11, 0, 932.33, 1], [11, 1, 783.99, 1], [11, 2, 698.46, 2],  // Bb5 G5 F5
-  [12, 0, 880.00, 1], [12, 1, 698.46, 1], [12, 2, 659.25, 2],  // A5 F5 E5
-  [13, 0, 1046.50, 1], [13, 1, 880.00, 1], [13, 2, 698.46, 2], // C6 A5 F5
+// Аккорды котиков (C-dur с проходящими доминантами)
+const CHORDS_CATS = {
+  C:   [261.63, 329.63, 392.00],          // C4 E4 G4
+  'G/B': [246.94, 293.66, 392.00],        // B3 D4 G4
+  Am:  [220.00, 261.63, 329.63],          // A3 C4 E4
+  G7:  [196.00, 246.94, 293.66, 349.23],  // G3 B3 D4 F4
+  F:   [174.61, 220.00, 261.63],          // F3 A3 C4
+  'C/E': [164.81, 196.00, 261.63],        // E3 G3 C4
+  Em:  [164.81, 196.00, 246.94],          // E3 G3 B3
+  Dm:  [146.83, 174.61, 220.00],          // D3 F3 A3
+  E7:  [164.81, 207.65, 246.94, 293.66],  // E3 G#3 B3 D4
+  G:   [196.00, 246.94, 293.66],          // G3 B3 D4
+};
+
+// Бас — нижняя нота аккорда
+const CATS_ROOTS = {
+  C:   130.81, // C3
+  'G/B': 123.47, // B2
+  Am:  110.00, // A2
+  G7:   98.00, // G2
+  F:    87.31, // F2
+  'C/E': 82.41, // E2
+  Em:   82.41, // E2
+  Dm:   73.42, // D2
+  E7:   82.41, // E2
+  G:    98.00, // G2
+};
+
+// Мелодия котиков: [такт, восьмая (0–5), частота, длительность в восьмых]
+const MELODY_CATS = [
+  // Фраза 1 (C – G/B – Am – G7) — тихо, низко, «кот крадётся»
+  [0, 0, 329.63, 2], [0, 2, 392.00, 1], [0, 3, 523.25, 2], [0, 5, 493.88, 1],  // E G C B
+  [1, 0, 587.33, 3], [1, 3, 493.88, 1], [1, 4, 440.00, 1], [1, 5, 493.88, 1],  // D. B A B
+  [2, 0, 523.25, 2], [2, 2, 440.00, 1], [2, 3, 329.63, 2], [2, 5, 392.00, 1],  // C A E G
+  [3, 0, 587.33, 3], [3, 3, 698.46, 1], [3, 4, 659.25, 1], [3, 5, 587.33, 1],  // D. F E D
+  // Фраза 2 (C – F – C/E – G7) — ответ выше и полнее
+  [4, 0, 659.25, 1], [4, 1, 587.33, 1], [4, 2, 523.25, 2], [4, 4, 392.00, 1], [4, 5, 329.63, 1], // E D C G E
+  [5, 0, 698.46, 1], [5, 1, 659.25, 1], [5, 2, 587.33, 2], [5, 4, 523.25, 1], [5, 5, 440.00, 1], // F E D C A
+  [6, 0, 783.99, 1], [6, 1, 659.25, 1], [6, 2, 523.25, 2], [6, 4, 659.25, 1], [6, 5, 783.99, 1], // G E C E G
+  [7, 0, 698.46, 1], [7, 1, 587.33, 1], [7, 2, 493.88, 2], [7, 4, 587.33, 1], [7, 5, 698.46, 1], // F D B D F
+  // Фраза 3 (Am – Em – F – G7) — минорная игра, «погоня» вниз
+  [8, 0, 440.00, 1], [8, 1, 523.25, 1], [8, 2, 659.25, 2], [8, 4, 523.25, 1], [8, 5, 440.00, 1],  // A C E C A
+  [9, 0, 392.00, 1], [9, 1, 493.88, 1], [9, 2, 659.25, 2], [9, 4, 493.88, 1], [9, 5, 392.00, 1],  // G B E B G
+  [10, 0, 349.23, 1], [10, 1, 440.00, 1], [10, 2, 523.25, 2], [10, 4, 440.00, 1], [10, 5, 349.23, 1], // F A C A F
+  [11, 0, 293.66, 1], [11, 1, 349.23, 1], [11, 2, 493.88, 2], [11, 4, 349.23, 1], [11, 5, 293.66, 1], // D F B F D
+  // Фраза 4 (C – Am – Dm – G7) — возврат мотива и нарастание
+  [12, 0, 329.63, 2], [12, 2, 392.00, 1], [12, 3, 523.25, 2], [12, 5, 493.88, 1], // E G C B
+  [13, 0, 523.25, 1], [13, 1, 659.25, 1], [13, 2, 440.00, 2], [13, 4, 392.00, 1], [13, 5, 329.63, 1], // C E A G E
+  [14, 0, 587.33, 1], [14, 1, 698.46, 1], [14, 2, 440.00, 2], [14, 4, 698.46, 1], [14, 5, 587.33, 1], // D F A F D
+  [15, 0, 493.88, 1], [15, 1, 587.33, 1], [15, 2, 392.00, 2], [15, 4, 587.33, 1], [15, 5, 493.88, 1], // B D G D B
+  // Фраза 5 (F – C/E – Dm – E7) — подъём секвенцией
+  [16, 0, 440.00, 1], [16, 1, 523.25, 1], [16, 2, 698.46, 2], [16, 4, 659.25, 1], [16, 5, 523.25, 1], // A C F E C
+  [17, 0, 392.00, 1], [17, 1, 523.25, 1], [17, 2, 659.25, 2], [17, 4, 587.33, 1], [17, 5, 523.25, 1], // G C E D C
+  [18, 0, 440.00, 1], [18, 1, 587.33, 1], [18, 2, 698.46, 2], [18, 4, 659.25, 1], [18, 5, 587.33, 1], // A D F E D
+  [19, 0, 493.88, 1], [19, 1, 587.33, 1], [19, 2, 830.61, 2], [19, 4, 659.25, 1], [19, 5, 493.88, 1], // B D G# E B
+  // Фраза 6 (F – G – Am – G7) — брасс-перекличка, литавры
+  [20, 0, 523.25, 1], [20, 1, 698.46, 1], [20, 2, 880.00, 2], [20, 4, 783.99, 1], [20, 5, 698.46, 1], // C F A G F
+  [21, 0, 493.88, 1], [21, 1, 587.33, 1], [21, 2, 783.99, 2], [21, 4, 698.46, 1], [21, 5, 587.33, 1], // B D G F D
+  [22, 0, 523.25, 1], [22, 1, 659.25, 1], [22, 2, 880.00, 2], [22, 4, 783.99, 1], [22, 5, 659.25, 1], // C E A G E
+  [23, 0, 493.88, 1], [23, 1, 587.33, 1], [23, 2, 698.46, 2], [23, 4, 587.33, 1], [23, 5, 493.88, 1], // B D F D B
+  // Фраза 7 (F – G – C – C) — грандиозный каданс
+  [24, 0, 440.00, 1], [24, 1, 523.25, 1], [24, 2, 698.46, 2], [24, 4, 659.25, 1], [24, 5, 523.25, 1], // A C F E C
+  [25, 0, 493.88, 1], [25, 1, 587.33, 1], [25, 2, 783.99, 2], [25, 4, 698.46, 1], [25, 5, 587.33, 1], // B D G F D
+  [26, 0, 659.25, 1], [26, 1, 783.99, 1], [26, 2, 1046.50, 3],                                     // E G C
+  [27, 0, 523.25, 2], [27, 2, 1046.50, 4],                                                         // C → C
 ];
 
 // Слои трека. Ноты: t — смещение внутри проигрыша, freq (Гц), dur (сек),
@@ -146,20 +173,23 @@ const LAYERS = {
   pad: [],
   bass: [],
 
-  // Котики: грандиозная фанфарная тема, брасс, колокольчики, бас и литавры
-  melodyCats: MELODY_CATS.map(([bar, beat, freq, beats]) => ({
-    t: bar * CATS_BAR + beat * CATS_BEAT,
+  // Котики: озорная ведущая линия — лёгкий стаккатный «щипок»
+  leadCats: MELODY_CATS.map(([bar, step, freq, steps]) => ({
+    t: bar * CATS_BAR + step * CATS_STEP,
     freq: freq,
-    dur: Math.max(0.4, beats * CATS_BEAT * 0.95),
-    type: 'sawtooth',
-    gain: 0.085,
-    attack: 0.02,
+    dur: Math.max(0.18, steps * CATS_STEP * 0.85),
+    type: 'triangle',
+    gain: 0.10,
+    attack: 0.012,
   })),
-  brass: [],
-  bellsCats: [],
+  // Котики: остальные слои заполняются ниже
+  harpCats: [],
+  stringsCats: [],
   padCats: [],
   bassCats: [],
-  timp: [],
+  brassCats: [],
+  timpCats: [],
+  percCats: [],
 
   // Мини-игра: драйвовый аккомпанемент 120 BPM
   drive: [],
@@ -264,109 +294,93 @@ for (let g = 0; g < PROGRESSION.length / 2; g++) {
   LAYERS.leadSoft.push({ t: start + 2 * LETTER_BEAT, freq: tones[1] * 2, dur: 1.9, type: 'sine', gain: 0.035, attack: 0.8 });
 }
 
-// --- Котики: грандиозный праздничный аккомпанемент 4/4, 105 BPM ---
+// --- Котики: озорной джиговый аккомпанемент 6/8, C-dur ---
 CATS_PROGRESSION.forEach((chord, bar) => {
   const start = bar * CATS_BAR;
   const tones = CHORDS_CATS[chord];
   const root = CATS_ROOTS[chord];
-  const isCadence = bar >= 12; // последние такты — шире и мощнее
+  const phrase = Math.floor(bar / 4);    // 0..6
+  const build = phrase / 6;              // 0 → 1 к кадансу
+  const cadence = bar >= 24;             // финальные такты
 
-  // Тёплый пэд на весь такт
+  // Струнный пэд на весь такт — растёт к кадансу
   tones.forEach((freq) => {
-    LAYERS.padCats.push({ t: start, freq: freq, dur: CATS_BAR * 0.98, type: 'sine', gain: 0.045, attack: 0.3 });
+    LAYERS.padCats.push({
+      t: start, freq: freq, dur: CATS_BAR * 0.98,
+      type: 'sine', gain: 0.035 + 0.02 * build, attack: 0.25,
+    });
+    LAYERS.stringsCats.push({
+      t: start, freq: freq * 2, dur: CATS_BAR * 0.98,
+      type: 'triangle', gain: 0.02 + 0.02 * build, attack: 0.35,
+    });
   });
 
-  // Мощный бас: тоника на «раз», квинта на «три»
-  LAYERS.bassCats.push({ t: start, freq: root, dur: CATS_BAR * 0.9, type: 'sine', gain: 0.16, attack: 0.02 });
-  LAYERS.bassCats.push({ t: start + 2 * CATS_BEAT, freq: root * 1.5, dur: 0.45, type: 'sine', gain: 0.09, attack: 0.02 });
+  // Бас «бум-па»: тоника на первую долю, квинта на вторую
+  LAYERS.bassCats.push({ t: start, freq: root, dur: CATS_BAR * 0.55, type: 'sine', gain: 0.13, attack: 0.015 });
+  LAYERS.bassCats.push({ t: start + 3 * CATS_STEP, freq: root * 1.5, dur: CATS_BAR * 0.3, type: 'sine', gain: 0.08, attack: 0.015 });
 
-  // Фанфарный брасс: аккордовые «хиты» на «раз» и «три»
-  [0, 2].forEach((beat) => {
-    tones.forEach((freq) => {
-      LAYERS.brass.push({
-        t: start + beat * CATS_BEAT,
-        freq: freq,
-        dur: 0.3,
-        type: 'sawtooth',
-        gain: beat === 0 ? 0.055 : 0.04,
-        attack: 0.015,
+  // Арфа: упругое арпеджио восьмыми (направление чередуется по тактам)
+  const upwards = bar % 2 === 0;
+  const figure = upwards
+    ? [tones[0], tones[1], tones[2], tones[2], tones[1], tones[0]]
+    : [tones[2], tones[1], tones[0], tones[0], tones[1], tones[2]];
+  figure.forEach((freq, i) => {
+    LAYERS.harpCats.push({
+      t: start + i * CATS_STEP, freq: freq,
+      dur: 0.22, type: 'sine', gain: 0.03, attack: 0.006,
+    });
+  });
+
+  // Брасс: акценты появляются со второй половины и растут к кадансу
+  if (bar >= 8) {
+    const accents = bar >= 20 ? [0, 3] : [0];
+    accents.forEach((step) => {
+      tones.forEach((freq) => {
+        LAYERS.brassCats.push({
+          t: start + step * CATS_STEP, freq: freq,
+          dur: 0.28, type: 'sawtooth',
+          gain: (step === 0 ? 0.03 : 0.022) + 0.025 * build,
+          attack: 0.02,
+        });
       });
     });
-  });
+  }
 
-  // Колокольчики/глокеншпиль: искры на слабые доли
-  [1, 3].forEach((beat) => {
-    LAYERS.bellsCats.push({
-      t: start + beat * CATS_BEAT,
-      freq: tones[tones.length - 1] * 2,
-      dur: 0.8,
-      type: 'sine',
-      gain: 0.04,
-      attack: 0.006,
+  // Литавры: удар на первую долю; в кадансе — дробь и вторые удары
+  LAYERS.timpCats.push({
+    t: start, freq: 95, freqEnd: 48, dur: 0.45,
+    type: 'sine', gain: 0.16 + 0.08 * build, attack: 0.005,
+  });
+  if (bar >= 16) {
+    LAYERS.timpCats.push({
+      t: start + 3 * CATS_STEP, freq: 85, freqEnd: 45, dur: 0.35,
+      type: 'sine', gain: 0.10, attack: 0.005,
     });
-  });
+  }
+  if (cadence) {
+    for (let i = 0; i < 6; i++) {
+      LAYERS.timpCats.push({
+        t: start + i * CATS_STEP, freq: i % 2 === 0 ? 95 : 85, freqEnd: 45,
+        dur: 0.18, type: 'sine', gain: 0.08, attack: 0.004,
+      });
+    }
+  }
 
-  // Литавры/бочка: удар на «раз», в кадансе — ещё и на «три»
-  LAYERS.timp.push({ t: start, freq: 95, freqEnd: 45, dur: 0.5, type: 'sine', gain: 0.22, attack: 0.005 });
-  if (isCadence) {
-    LAYERS.timp.push({ t: start + 2 * CATS_BEAT, freq: 85, freqEnd: 45, dur: 0.45, type: 'sine', gain: 0.16, attack: 0.005 });
+  // Лёгкая перкуссия-«стук» для джигового пульса (со второй фразы)
+  if (bar >= 4) {
+    [1, 4].forEach((step) => {
+      LAYERS.percCats.push({
+        t: start + step * CATS_STEP, freq: 1200, dur: 0.06,
+        type: 'triangle', gain: 0.02 + 0.015 * build, attack: 0.003,
+      });
+    });
   }
 });
 
-// --- Варианты слоёв для чётных проходов (MUZ-4.2 + 4.4) ---
-// Ключа нет — слой звучит как в LAYERS.
-const VARIANTS = { melody: [], melodyCats: [], bass: [], pad: [], harpSoft: [] };
-
-// Мелодия: первая половина как в LAYERS, вторая — спокойная и разреженная
-const MELODY_END_B = [
-  [8, 0, 880.00, 2], [8, 2, 523.25, 1],   // A5 C5
-  [9, 0, 880.00, 2], [9, 2, 698.46, 1],   // A5 F5
-  [10, 0, 783.99, 2], [10, 2, 587.33, 1], // G5 D5
-  [11, 0, 783.99, 2], [11, 2, 659.25, 1], // G5 E5
-  [12, 0, 698.46, 2], [12, 2, 523.25, 1], // F5 C5
-  [13, 0, 698.46, 2], [13, 2, 587.33, 1], // F5 D5
-  [14, 0, 987.77, 2], [14, 2, 830.61, 1], // B5 G#5
-  [15, 0, 880.00, 3],                     // A5 (весь такт)
-];
-
-VARIANTS.melody = LAYERS.melody
-  .filter((note) => note.t < 8 * BAR)
-  .concat(MELODY_END_B.map(([bar, beat, freq, beats]) => ({
-    t: bar * BAR + beat * BEAT,
-    freq: freq,
-    dur: Math.max(0.5, beats * BEAT * 0.95),
-    type: 'sine',
-    gain: 0.11,
-    attack: 0.01,
-  })));
-
-PROGRESSION.forEach((chord, bar) => {
-  const start = bar * BAR;
-  const tones = CHORDS[chord];
-  const root = BASS_NOTES[chord];
-
-  // Бас: вальсовое «pah-pah» на 2-ю и 3-ю доли
-  VARIANTS.bass.push({ t: start, freq: root, dur: BAR * 0.9, type: 'sine', gain: 0.16, attack: 0.02 });
-  VARIANTS.bass.push({ t: start + BEAT, freq: root * 1.5, dur: 0.5, type: 'sine', gain: 0.085, attack: 0.02 });
-  VARIANTS.bass.push({ t: start + 2 * BEAT, freq: root * 1.5, dur: 0.5, type: 'sine', gain: 0.085, attack: 0.02 });
-
-  // Пэд: аккорд мягко «раскатывается»
-  tones.forEach((freq, i) => {
-    VARIANTS.pad.push({ t: start + i * 0.18, freq: freq, dur: BAR * 0.9, type: 'sine', gain: 0.05, attack: 0.45 });
-  });
-});
-
-// Котики: вторая (ответная) половина мелодии для чётных проходов
-VARIANTS.melodyCats = LAYERS.melodyCats
-  .filter((note) => note.t < 7 * CATS_BAR)
-  .concat(MELODY_CATS_B.map(([bar, beat, freq, beats]) => ({
-    t: bar * CATS_BAR + beat * CATS_BEAT,
-    freq: freq,
-    dur: Math.max(0.4, beats * CATS_BEAT * 0.95),
-    type: 'sawtooth',
-    gain: 0.085,
-    attack: 0.02,
-  })));
+// --- Варианты слоёв для чётных проходов ---
+// Одна версия: у шахмат и мини-игры вариаций нет. Альтернативный рисунок
+// оставлен только у арфы письма. Ключа нет — слой звучит как в LAYERS.
+const VARIANTS = { harpSoft: [] };
 
 // Письмо: другой рисунок движения (начинает сверху)
 for (let g = 0; g < PROGRESSION.length / 2; g++) {
@@ -388,21 +402,21 @@ for (let g = 0; g < PROGRESSION.length / 2; g++) {
 // Сцена -> активные слои
 const SCENES = {
   chess: ['melody', 'pad', 'bass'],
-  cats: ['melodyCats', 'brass', 'bellsCats', 'padCats', 'bassCats', 'timp'],
+  cats: ['leadCats', 'harpCats', 'stringsCats', 'padCats', 'bassCats', 'brassCats', 'timpCats', 'percCats'],
   minigame: ['drive', 'pulse', 'bells'],
   letter: ['softPad', 'softStrings', 'harpSoft', 'leadSoft'],
 };
 
 // Тёплый lowpass для «брассовых» слоёв (пила звучит мягче)
 const LAYER_FILTERS = {
-  melodyCats: 2800,
-  brass: 2200,
+  brassCats: 2400,
+  stringsCats: 2000,
 };
 
 // Общая громкость сцены (1 — обычная): шахматы тише, котики громче
 const SCENE_GAIN = {
   chess: 0.8,
-  cats: 1.25,
+  cats: 1.0,
 };
 
 // Планирует одну ноту на шине слоя
@@ -592,57 +606,72 @@ function playCheckmateChime() {
   }, 2000);
 }
 
-// MUZ-6: праздничный перезвон в момент появления поздравления
+// MUZ-23: перезвон поздравления цитирует мотив новой темы котиков — «кот прыгает»
 function playGreetingChime() {
   if (!audioContext) return;
   if (audioContext.state === 'suspended') audioContext.resume();
 
   const now = audioContext.currentTime + 0.02;
+  const step = CATS_STEP; // восьмая новой темы
   const bus = audioContext.createGain();
   bus.gain.setValueAtTime(0.9, now);
   bus.connect(sfxOutput());
 
-  // Восходящее арпеджио фа-мажор
-  [698.46, 880.00, 1046.50, 1396.91].forEach((freq, i) => {
-    const t = now + i * 0.09;
+  function pluck(freq, at, dur, gain, type, glideTo) {
     const osc = audioContext.createOscillator();
     const noteGain = audioContext.createGain();
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, t);
-
-    noteGain.gain.setValueAtTime(0.0001, t);
-    noteGain.gain.linearRampToValueAtTime(0.09, t + 0.01);
-    noteGain.gain.exponentialRampToValueAtTime(0.0001, t + 1.0);
-
+    osc.type = type || 'triangle';
+    osc.frequency.setValueAtTime(freq, at);
+    if (glideTo) osc.frequency.exponentialRampToValueAtTime(glideTo, at + Math.min(dur, 0.28));
+    noteGain.gain.setValueAtTime(0.0001, at);
+    noteGain.gain.linearRampToValueAtTime(gain, at + 0.008);
+    noteGain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
     osc.connect(noteGain);
     noteGain.connect(bus);
-    osc.start(t);
-    osc.stop(t + 1.1);
-  });
+    osc.start(at);
+    osc.stop(at + dur + 0.02);
+  }
 
-  // Финальный «та-да»: аккорд фа-мажор
-  const chordAt = now + 4 * 0.09 + 0.05;
-  [349.23, 440.00, 523.25, 698.46].forEach((freq, i) => {
+  // «Кот крадётся и прыгает»: шустрая пентатоника вверх
+  const run = [392.00, 440.00, 523.25, 587.33, 659.25, 783.99]; // G A C D E G
+  run.forEach((freq, i) => pluck(freq, now + i * step * 0.75, 0.32, 0.07 + 0.008 * i));
+
+  // Сам прыжок: подтяжка снизу вверх на C6
+  const pounce = now + run.length * step * 0.75;
+  pluck(659.25, pounce, 0.5, 0.11, 'triangle', 1046.50);
+
+  // Задорное «та-да»: брасс-стаб + колокольчик, плюс мягкий удар литавра
+  const chordAt = pounce + step * 0.9;
+  [261.63, 329.63, 392.00, 523.25, 1046.50].forEach((freq, i) => {
     const osc = audioContext.createOscillator();
     const noteGain = audioContext.createGain();
-
-    osc.type = i === 0 ? 'triangle' : 'sine';
+    osc.type = i < 3 ? 'sawtooth' : 'triangle';
     osc.frequency.setValueAtTime(freq, chordAt);
-
     noteGain.gain.setValueAtTime(0.0001, chordAt);
-    noteGain.gain.linearRampToValueAtTime(0.08, chordAt + 0.02);
-    noteGain.gain.exponentialRampToValueAtTime(0.0001, chordAt + 1.6);
-
+    noteGain.gain.linearRampToValueAtTime(i < 3 ? 0.05 : 0.08, chordAt + 0.015);
+    noteGain.gain.exponentialRampToValueAtTime(0.0001, chordAt + 0.9);
     osc.connect(noteGain);
     noteGain.connect(bus);
     osc.start(chordAt);
-    osc.stop(chordAt + 1.7);
+    osc.stop(chordAt + 0.95);
   });
+
+  const timp = audioContext.createOscillator();
+  const timpGain = audioContext.createGain();
+  timp.type = 'sine';
+  timp.frequency.setValueAtTime(95, chordAt);
+  timp.frequency.exponentialRampToValueAtTime(48, chordAt + 0.3);
+  timpGain.gain.setValueAtTime(0.0001, chordAt);
+  timpGain.gain.linearRampToValueAtTime(0.12, chordAt + 0.005);
+  timpGain.gain.exponentialRampToValueAtTime(0.0001, chordAt + 0.4);
+  timp.connect(timpGain);
+  timpGain.connect(bus);
+  timp.start(chordAt);
+  timp.stop(chordAt + 0.45);
 
   setTimeout(() => {
     try { bus.disconnect(); } catch (e) { /* уже отключена */ }
-  }, 2500);
+  }, 3000);
 }
 
 // MINI-1: восходящая гамма в момент, когда открывается финиш
@@ -760,73 +789,62 @@ function playLetterTransition(duration) {
   hit.stop(end + 1.3);
 }
 
-// KOT-5: низкий нарастающий гул на пороге перехода к котикам.
-// Акцент в начале + долгое мягкое затухание.
+// MUZ-19: «крадущийся» переход к котикам — пиццикато-арфа в C-dur и лёгкая дробь
 function playCatsTransitionSound() {
   if (!audioContext) return;
   if (audioContext.state === 'suspended') audioContext.resume();
 
   const now = audioContext.currentTime + 0.02;
-  const RISER = 6.0; // длительность нарастания
-  const end = now + RISER;
-
   const bus = audioContext.createGain();
   bus.gain.setValueAtTime(1, now);
   bus.connect(sfxOutput());
 
-  // Гул: пила через раскрывающийся lowpass, медленно поднимается по высоте
-  const rumbleGain = audioContext.createGain();
-  rumbleGain.gain.setValueAtTime(0.0001, now);
-  rumbleGain.gain.exponentialRampToValueAtTime(0.16, end);
-  rumbleGain.gain.exponentialRampToValueAtTime(0.0001, end + 3.5);
-  rumbleGain.connect(bus);
+  function pluck(freq, at, dur, gain, type) {
+    const osc = audioContext.createOscillator();
+    const noteGain = audioContext.createGain();
+    osc.type = type || 'triangle';
+    osc.frequency.setValueAtTime(freq, at);
+    noteGain.gain.setValueAtTime(0.0001, at);
+    noteGain.gain.linearRampToValueAtTime(gain, at + 0.006);
+    noteGain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(noteGain);
+    noteGain.connect(bus);
+    osc.start(at);
+    osc.stop(at + dur + 0.02);
+  }
 
-  const filter = audioContext.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.Q.setValueAtTime(2, now);
-  filter.frequency.setValueAtTime(180, now);
-  filter.frequency.exponentialRampToValueAtTime(1200, end);
-  filter.connect(rumbleGain);
+  // Арфа крадётся вверх по C-dur с лёгким ускорением
+  const climb = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99, 880.00, 1046.50];
+  const STEP = 0.32;
+  climb.forEach((freq, i) => {
+    const at = now + i * STEP - i * i * 0.002;
+    pluck(freq, at, 0.5, 0.035 + 0.05 * (i / (climb.length - 1)));
+  });
 
-  const rumble = audioContext.createOscillator();
-  rumble.type = 'sawtooth';
-  rumble.frequency.setValueAtTime(55, now);
-  rumble.frequency.exponentialRampToValueAtTime(110, end);
-  rumble.connect(filter);
-  rumble.start(now);
-  rumble.stop(end + 3.6);
+  // Мягкая ускоряющаяся дробь литавр
+  const hits = [0, 1.0, 1.8, 2.45, 2.95, 3.35, 3.68, 3.95, 4.16];
+  hits.forEach((offset, i) => {
+    const at = now + offset;
+    const osc = audioContext.createOscillator();
+    const g = audioContext.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(90, at);
+    osc.frequency.exponentialRampToValueAtTime(48, at + 0.35);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(0.05 + 0.04 * (i / hits.length), at + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.4);
+    osc.connect(g);
+    g.connect(bus);
+    osc.start(at);
+    osc.stop(at + 0.45);
+  });
 
-  // Низкий суб-тон — глубина и длинное заполнение перехода
-  const sub = audioContext.createOscillator();
-  const subGain = audioContext.createGain();
-  sub.type = 'sine';
-  sub.frequency.setValueAtTime(38, now);
-  sub.frequency.linearRampToValueAtTime(55, end);
-  subGain.gain.setValueAtTime(0.0001, now);
-  subGain.gain.exponentialRampToValueAtTime(0.12, end);
-  subGain.gain.exponentialRampToValueAtTime(0.0001, end + 3.5);
-  sub.connect(subGain);
-  subGain.connect(bus);
-  sub.start(now);
-  sub.stop(end + 3.6);
-
-  // Акцент в начале — мягкий низкий удар
-  const accent = audioContext.createOscillator();
-  const accentGain = audioContext.createGain();
-  accent.type = 'sine';
-  accent.frequency.setValueAtTime(85, now);
-  accent.frequency.exponentialRampToValueAtTime(50, now + 0.8);
-  accentGain.gain.setValueAtTime(0.0001, now);
-  accentGain.gain.linearRampToValueAtTime(0.2, now + 0.04);
-  accentGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.1);
-  accent.connect(accentGain);
-  accentGain.connect(bus);
-  accent.start(now);
-  accent.stop(now + 1.2);
+  // Финальный колокольчик на доминанте — затакт к C-dur теме
+  pluck(1567.98, now + 4.2, 1.2, 0.07, 'sine');
 
   setTimeout(() => {
     try { bus.disconnect(); } catch (e) { /* уже отключена */ }
-  }, (RISER + 3.8) * 1000);
+  }, 6500);
 }
 
 // Плавно убирает все слои для перехода (паузы) между сценами.
@@ -889,13 +907,14 @@ function playChessSound(kind) {
 function setupMusicAutostart() {
   const events = ['pointerdown', 'touchstart', 'keydown'];
   const handler = () => {
-    startMusic();
+    // Снимаем слушатели до запуска — музыка не должна стартовать дважды
     events.forEach((ev) => document.removeEventListener(ev, handler, true));
+    startMusic();
   };
   events.forEach((ev) => document.addEventListener(ev, handler, true));
 }
 
-// Общий мастер-чейн: мягкий лимитер + лёгкая реверберация (импульс генерируем сами)
+// Общий мастер-чейн: мягкий лимитер
 function createMasterChain() {
   const limiter = audioContext.createDynamicsCompressor();
   limiter.threshold.value = -6;
@@ -905,30 +924,11 @@ function createMasterChain() {
   limiter.release.value = 0.25;
   limiter.connect(audioContext.destination);
   masterOut = limiter;
-
-  const reverb = audioContext.createConvolver();
-  reverb.buffer = createReverbImpulse(2.4, 2.5);
-  reverbSend = audioContext.createGain();
-  reverbSend.gain.value = 0.12;
-  reverbSend.connect(reverb);
-  reverb.connect(limiter);
-}
-
-function createReverbImpulse(seconds, decay) {
-  const rate = audioContext.sampleRate;
-  const length = Math.max(1, Math.floor(rate * seconds));
-  const impulse = audioContext.createBuffer(2, length, rate);
-  for (let ch = 0; ch < 2; ch++) {
-    const data = impulse.getChannelData(ch);
-    for (let i = 0; i < length; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
-    }
-  }
-  return impulse;
 }
 
 function startMusic() {
-  if (musicStarted) return;
+  if (musicStarted || musicStarting) return;
+  musicStarting = true;
 
   try {
     audioContext = new (window.AudioContext || window.webkitAudioContext)();
@@ -936,16 +936,14 @@ function startMusic() {
 
     createMasterChain();
 
-    // Мастер-громкость музыки + посыл на реверберацию
+    // Мастер-громкость музыки
     musicGainNode = audioContext.createGain();
     musicGainNode.connect(masterOut);
-    musicGainNode.connect(reverbSend);
 
     // Отдельная шина одношотов/интерфейсных звуков
     sfxGain = audioContext.createGain();
     sfxGain.gain.value = 0.4;
     sfxGain.connect(masterOut);
-    sfxGain.connect(reverbSend);
 
     // Fade-in мастера 2 сек
     musicGainNode.gain.setValueAtTime(0, audioContext.currentTime);
@@ -974,6 +972,7 @@ function startMusic() {
     });
 
     musicStarted = true;
+    musicStarting = false;
     currentTheme = null;
     startMusicLoop();
     setTheme(pendingTheme || 'chess');
@@ -983,6 +982,7 @@ function startMusic() {
       if (!document.hidden && audioContext) schedulerTick();
     });
   } catch (e) {
+    musicStarting = false;
     // Web Audio API не поддерживается — тихо игнорируем
   }
 }
