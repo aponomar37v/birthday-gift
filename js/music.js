@@ -20,6 +20,7 @@ const LOOP_LEN = BAR * BARS;    // ~32 с
 const MINI_BEAT = 60 / 120;      // 120 BPM, 0.5 с — мини-игра: быстро и решительно
 const MINI_STEP = MINI_BEAT / 2; // восьмая, 0.25 с
 const LETTER_BEAT = 60 / 60;     // 60 BPM, 1 с — письмо: нежно и медленно
+const LETTER_STEP = LETTER_BEAT / 2; // половинная доля, 0.5 с
 
 // Гармония по тактам: Am – Dm – G – C – F – Dm – E – Am (дважды)
 const PROGRESSION = [
@@ -98,6 +99,7 @@ const LAYERS = {
   softPad: [],
   softStrings: [],
   harpSoft: [],
+  leadSoft: [],
 };
 
 // --- Базовый аккомпанемент вальса (шахматы, котики) ---
@@ -176,17 +178,25 @@ for (let g = 0; g < PROGRESSION.length / 2; g++) {
     LAYERS.softStrings.push({ t: start, freq: freq, dur: BAR * 2 * 0.98, type: 'triangle', gain: 0.042, attack: 1.8 });
   });
 
-  // Нежная арфа: по ноте в секунду, восходящее движение
-  [tones[0], tones[1], tones[2], tones[0] * 2].forEach((freq, i) => {
+  // Нежная арфа: живой рисунок восьмыми (8 нот за 4 с)
+  const softFigure = [
+    tones[0], tones[1], tones[2], tones[0] * 2,
+    tones[2], tones[1], tones[0], tones[2],
+  ];
+  softFigure.forEach((freq, i) => {
     LAYERS.harpSoft.push({
-      t: start + i * LETTER_BEAT,
+      t: start + i * LETTER_STEP,
       freq: freq,
-      dur: 1.6,
+      dur: 0.9,
       type: 'sine',
-      gain: 0.045,
-      attack: 0.05,
+      gain: 0.04,
+      attack: 0.04,
     });
   });
+
+  // Тихая ведущая линия: две длинные ноты за 4 с
+  LAYERS.leadSoft.push({ t: start, freq: tones[2], dur: 1.9, type: 'sine', gain: 0.035, attack: 0.8 });
+  LAYERS.leadSoft.push({ t: start + 2 * LETTER_BEAT, freq: tones[1] * 2, dur: 1.9, type: 'sine', gain: 0.035, attack: 0.8 });
 }
 
 // Сцена -> активные слои
@@ -194,7 +204,7 @@ const SCENES = {
   chess: ['melody', 'pad', 'bass'],
   cats: ['melody', 'pad', 'bass', 'harp'],
   minigame: ['drive', 'pulse', 'bells'],
-  letter: ['softPad', 'softStrings', 'harpSoft'],
+  letter: ['softPad', 'softStrings', 'harpSoft', 'leadSoft'],
 };
 
 // Планирует одну ноту на шине слоя
