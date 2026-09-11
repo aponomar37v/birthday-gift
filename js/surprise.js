@@ -270,7 +270,6 @@ function showCatsWithStarAssembly() {
     <div class="cat-dialog" id="catDialog">
       <div class="cat-dialog__content">
         <p class="cat-dialog__text" id="catDialogText"></p>
-        <button class="cat-dialog__close" id="catDialogClose">Закрыть</button>
       </div>
     </div>
   `;
@@ -311,30 +310,49 @@ function showCatsWithStarAssembly() {
   const assemblyContainer = document.getElementById('starAssembly');
   const catDialog = document.getElementById('catDialog');
   const catDialogText = document.getElementById('catDialogText');
-  const catDialogClose = document.getElementById('catDialogClose');
+  let catDialogTimer = null;
 
-  // Функция показа нижней плашки с пожеланием
+  // Функция показа центральной карточки с пожеланием
   function showBottomSheet(message) {
     catDialogText.textContent = message;
     catDialog.classList.add('cat-dialog--visible');
+
+    // Авто-скрытие через ~6 секунд
+    clearTimeout(catDialogTimer);
+    catDialogTimer = setTimeout(hideBottomSheet, 6000);
   }
 
-  // Закрытие плашки
-  catDialogClose.addEventListener('click', () => {
+  // Скрытие карточки
+  function hideBottomSheet() {
+    clearTimeout(catDialogTimer);
+    catDialogTimer = null;
     catDialog.classList.remove('cat-dialog--visible');
-  });
+  }
+
+  // Закрытие по клику на затемнённый фон
   catDialog.addEventListener('click', (e) => {
     if (e.target === catDialog) {
-      catDialog.classList.remove('cat-dialog--visible');
+      hideBottomSheet();
     }
   });
 
   // Проверка — все ли котики просмотрены
   function checkAllCatsViewed() {
-    if (viewedCats.size >= totalCats) {
-      const btn = document.getElementById('btnMore');
-      btn.classList.add('btn-more--visible');
-    }
+    if (viewedCats.size < totalCats) return;
+
+    const greeting = document.querySelector('.cats-layer__greeting');
+    const btn = document.getElementById('btnMore');
+
+    // Пауза ~2 с, затем поздравление появляется с сиянием
+    setTimeout(() => {
+      if (greeting) greeting.classList.add('cats-layer__greeting--visible');
+
+      // Поздравление держится, затем гаснет — только потом появляется кнопка
+      setTimeout(() => {
+        if (greeting) greeting.classList.remove('cats-layer__greeting--visible');
+        setTimeout(() => btn.classList.add('btn-more--visible'), 900);
+      }, 3500);
+    }, 2000);
   }
 
   // Создаём невидимые элементы котиков (будут появляться после сборки)
