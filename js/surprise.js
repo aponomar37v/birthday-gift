@@ -29,22 +29,9 @@ function startSurprise() {
   // Затемнение-виньетка: края темнеют, доска в центре остаётся яркой
   const dim = document.createElement('div');
   dim.id = 'surpriseDim';
-  dim.style.cssText = `
-    position: fixed;
-    inset: 0;
-    background: radial-gradient(circle at 50% 50%,
-      transparent 280px,
-      rgba(0, 0, 15, 0) 55%,
-      rgba(0, 0, 15, 0.65) 100%);
-    opacity: 0;
-    z-index: 49;
-    pointer-events: none;
-  `;
+  dim.className = 'surprise-dim';
   document.body.appendChild(dim);
-  requestAnimationFrame(() => {
-    dim.style.transition = 'opacity 1.5s ease';
-    dim.style.opacity = '1';
-  });
+  requestAnimationFrame(() => dim.classList.add('surprise-dim--visible'));
 
   // Пауза 2.5 сек перед взрывом
   sceneTimeout(() => {
@@ -54,8 +41,7 @@ function startSurprise() {
     // Снимаем виньетку
     const surpriseDim = document.getElementById('surpriseDim');
     if (surpriseDim) {
-      surpriseDim.style.transition = 'opacity 1.5s ease';
-      surpriseDim.style.opacity = '0';
+      surpriseDim.classList.remove('surprise-dim--visible');
       sceneTimeout(() => surpriseDim.remove(), 1600);
     }
 
@@ -128,20 +114,11 @@ function startSurprise() {
         // Плавное появление звезды
         const star = document.createElement('div');
         const size = Math.max(cellRect.width, cellRect.height);
-        star.style.cssText = `
-          position: fixed;
-          left: ${cellX - size / 2}px;
-          top: ${cellY - size / 2}px;
-          width: ${size}px;
-          height: ${size}px;
-          background: radial-gradient(circle, #fff 0%, #ffd700 40%, transparent 70%);
-          border-radius: 50%;
-          pointer-events: none;
-          z-index: 50;
-          box-shadow: 0 0 15px #ffd700, 0 0 30px rgba(255, 215, 0, 0.5);
-          opacity: 0;
-          transform: scale(0);
-        `;
+        star.className = 'cell-star';
+        star.style.left = (cellX - size / 2) + 'px';
+        star.style.top = (cellY - size / 2) + 'px';
+        star.style.width = size + 'px';
+        star.style.height = size + 'px';
         document.body.appendChild(star);
 
         // Задержка по удалённости от центра: крайние клетки исчезают первыми
@@ -180,9 +157,10 @@ function startSurprise() {
 
     // Этап 3: Скрыть игровую область и показать звёздное небо
     sceneTimeout(() => {
-      document.querySelector('.game-area').style.transition = 'opacity 1.5s ease';
-      document.querySelector('.game-area').style.opacity = '0';
-      document.querySelector('.game-area').style.pointerEvents = 'none';
+      const gameArea = document.querySelector('.game-area');
+      gameArea.style.transition = 'opacity 1.5s ease';
+      gameArea.style.opacity = '0';
+      gameArea.style.pointerEvents = 'none';
 
       sceneTimeout(() => {
         showStarrySky();
@@ -203,18 +181,12 @@ function createSparkles(x, y) {
   for (let i = 0; i < 8; i++) {
     const spark = document.createElement('div');
     const size = 4 + Math.random() * 6;
-    spark.style.cssText = `
-      position: fixed;
-      left: ${x}px;
-      top: ${y}px;
-      width: ${size}px;
-      height: ${size}px;
-      background: ${colors[Math.floor(Math.random() * colors.length)]};
-      border-radius: 50%;
-      pointer-events: none;
-      z-index: 1100;
-      box-shadow: 0 0 8px currentColor, 0 0 16px currentColor;
-    `;
+    spark.className = 'sparkle';
+    spark.style.left = x + 'px';
+    spark.style.top = y + 'px';
+    spark.style.width = size + 'px';
+    spark.style.height = size + 'px';
+    spark.style.background = colors[Math.floor(Math.random() * colors.length)];
     document.body.appendChild(spark);
 
     const angle = (Math.PI * 2 * i) / 8 + Math.random() * 0.5;
@@ -240,7 +212,8 @@ function showStarrySky() {
   // Идемпотентность: не плодим звёзды при повторном вызове
   starsContainer.innerHTML = '';
 
-  // Создаём звёзды
+  // Создаём звёзды одним фрагментом, чтобы не дёргать layout на каждой вставке
+  const fragment = document.createDocumentFragment();
   for (let i = 0; i < 80; i++) {
     const star = document.createElement('div');
     star.classList.add('sky__star');
@@ -252,8 +225,9 @@ function showStarrySky() {
     star.style.opacity = '0';
     star.style.transition = `opacity ${1 + Math.random() * 1.5}s ease`;
     star.style.transitionDelay = `${Math.random() * 3}s`;
-    starsContainer.appendChild(star);
+    fragment.appendChild(star);
   }
+  starsContainer.appendChild(fragment);
 
   sky.classList.add('sky--visible');
 
@@ -480,18 +454,9 @@ function showCatsWithStarAssembly() {
 
           // Вспышка при появлении
           const flash = document.createElement('div');
-          flash.style.cssText = `
-            position: fixed;
-            left: ${targetPos.x - 80}px;
-            top: ${targetPos.y - 80}px;
-            width: 160px;
-            height: 160px;
-            background: radial-gradient(circle, rgba(255,255,255,1) 0%, rgba(255,215,0,0.6) 35%, transparent 70%);
-            border-radius: 50%;
-            pointer-events: none;
-            z-index: 1002;
-            opacity: 1;
-          `;
+          flash.className = 'cat-flash';
+          flash.style.left = (targetPos.x - 80) + 'px';
+          flash.style.top = (targetPos.y - 80) + 'px';
           document.body.appendChild(flash);
           requestAnimationFrame(() => {
             flash.style.transition = 'transform 0.8s ease-out, opacity 0.8s ease-out';
@@ -531,15 +496,9 @@ function createHeartBurst(element) {
   for (let i = 0; i < 8; i++) {
     const heart = document.createElement('div');
     heart.textContent = hearts[Math.floor(Math.random() * hearts.length)];
-    heart.style.cssText = `
-      position: fixed;
-      left: ${centerX}px;
-      top: ${centerY}px;
-      font-size: 1.5rem;
-      pointer-events: none;
-      z-index: 1100;
-      transition: transform 0.8s ease-out, opacity 0.8s ease-out;
-    `;
+    heart.className = 'heart-burst';
+    heart.style.left = centerX + 'px';
+    heart.style.top = centerY + 'px';
     document.body.appendChild(heart);
 
     sceneTimeout(() => {

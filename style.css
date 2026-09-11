@@ -329,6 +329,66 @@ body::before {
   box-shadow: 0 0 4px rgba(255, 255, 255, 0.5);
 }
 
+/* ===== Сюрприз: переход и частицы ===== */
+.surprise-dim {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%,
+    transparent 280px,
+    rgba(0, 0, 15, 0) 55%,
+    rgba(0, 0, 15, 0.65) 100%);
+  opacity: 0;
+  z-index: 49;
+  pointer-events: none;
+  transition: opacity 1.5s ease;
+}
+
+.surprise-dim--visible {
+  opacity: 1;
+}
+
+/* Искра-частица (создаётся в createSparkles) */
+.sparkle {
+  position: fixed;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1100;
+  box-shadow: 0 0 8px currentColor, 0 0 16px currentColor;
+}
+
+/* Звезда на месте клетки, сходящаяся к центру доски */
+.cell-star {
+  position: fixed;
+  background: radial-gradient(circle, #fff 0%, #ffd700 40%, transparent 70%);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 50;
+  box-shadow: 0 0 15px #ffd700, 0 0 30px rgba(255, 215, 0, 0.5);
+  opacity: 0;
+  transform: scale(0);
+}
+
+/* Вспышка при появлении котика */
+.cat-flash {
+  position: fixed;
+  width: 160px;
+  height: 160px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 1) 0%, rgba(255, 215, 0, 0.6) 35%, transparent 70%);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1002;
+  opacity: 1;
+}
+
+/* Сердечко при клике по котику */
+.heart-burst {
+  position: fixed;
+  font-size: 1.5rem;
+  pointer-events: none;
+  z-index: 1100;
+  transition: transform 0.8s ease-out, opacity 0.8s ease-out;
+}
+
 /* ===== Слой 1: Котики ===== */
 .cats-layer {
   position: fixed;
