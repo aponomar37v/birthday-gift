@@ -42,8 +42,9 @@ are out of scope: mobile/tablet adaptivity is not required.
   static. Puzzles live in `PUZZLES`; use `extraPieces` for pieces off the grid.
 - Music is synthesized with the Web Audio API: one seamless 32s waltz loop
   (`LAYERS`) whose layers fade in and out per scene (`SCENES`); there are no
-  audio files. Some scenes have their own internal tempo inside the same loop
-  (minigame ~120 BPM, letter ~60 BPM; chess and cats stay on the 90 BPM waltz).
+  audio files. Each scene has its own internal tempo inside the same loop
+  (chess 90 BPM 3/4; cats 4/4 75 BPM with its own fairy-tale theme; minigame
+  ~120 BPM; letter ~60 BPM).
   One-shots: checkmate chime (`playCheckmateChime`), finish fanfare/chord,
   cats transition rumble (`playCatsTransitionSound`, ducks the waltz), letter
   transition riser (`playLetterTransition`). Music starts on the first user
