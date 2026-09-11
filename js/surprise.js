@@ -47,7 +47,7 @@ function startSurprise() {
   });
 
   // Пауза 2.5 сек перед взрывом
-  setTimeout(() => {
+  sceneTimeout(() => {
     // Убираем пульсацию паузы
     boardElement.classList.remove('board--pause');
 
@@ -56,7 +56,7 @@ function startSurprise() {
     if (surpriseDim) {
       surpriseDim.style.transition = 'opacity 1.5s ease';
       surpriseDim.style.opacity = '0';
-      setTimeout(() => surpriseDim.remove(), 1600);
+      sceneTimeout(() => surpriseDim.remove(), 1600);
     }
 
     // Этап 1: Фигуры сходятся от краёв доски к центру как звёзды (плавно и нежно)
@@ -98,11 +98,11 @@ function startSurprise() {
       });
 
       // Создаём искры с задержкой
-      setTimeout(() => createSparkles(pieceX, pieceY), delay);
+      sceneTimeout(() => createSparkles(pieceX, pieceY), delay);
     });
 
     // Этап 2: Клетки превращаются в звёзды и сходятся к центру доски
-    setTimeout(() => {
+    sceneTimeout(() => {
       const cells = Array.from(boardElement.querySelectorAll('.cell'));
 
       // Порядок исчезновения: сначала крайние клетки, последними — центральные
@@ -155,40 +155,40 @@ function startSurprise() {
         });
 
         // Потом сходится к центру
-        setTimeout(() => {
+        sceneTimeout(() => {
           const duration = 2200 + Math.random() * 800;
-          star.style.transition = `all ${duration}ms cubic-bezier(0.25, 0.1, 0.25, 1)`;
+          star.style.transition = `transform ${duration}ms cubic-bezier(0.25, 0.1, 0.25, 1), opacity ${duration}ms ease`;
           star.style.transitionDelay = `${delay}ms`;
           star.style.transform = `translate(${endX}px, ${endY}px) scale(0.2)`;
           star.style.opacity = '0';
-          setTimeout(() => star.remove(), duration + delay + 200);
+          sceneTimeout(() => star.remove(), duration + delay + 200);
         }, 600);
 
         // Скрываем оригинальную клетку вслед за её звездой
-        setTimeout(() => {
+        sceneTimeout(() => {
           cell.style.transition = 'opacity 0.5s ease';
           cell.style.opacity = '0';
         }, 600 + delay);
       });
 
       // Доска плавно растворяется
-      setTimeout(() => {
+      sceneTimeout(() => {
         boardElement.style.transition = 'opacity 1.5s ease';
         boardElement.style.opacity = '0';
       }, 1200);
     }, 2600);
 
     // Этап 3: Скрыть игровую область и показать звёздное небо
-    setTimeout(() => {
+    sceneTimeout(() => {
       document.querySelector('.game-area').style.transition = 'opacity 1.5s ease';
       document.querySelector('.game-area').style.opacity = '0';
       document.querySelector('.game-area').style.pointerEvents = 'none';
 
-      setTimeout(() => {
+      sceneTimeout(() => {
         showStarrySky();
 
         // Этап 4: Сборка котиков из звёзд
-        setTimeout(() => {
+        sceneTimeout(() => {
           showCatsWithStarAssembly();
         }, 2500);
       }, 800);
@@ -223,12 +223,12 @@ function createSparkles(x, y) {
     const endY = Math.sin(angle) * distance;
 
     requestAnimationFrame(() => {
-      spark.style.transition = 'all 1s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+      spark.style.transition = 'transform 1s cubic-bezier(0.25, 0.46, 0.45, 0.94), opacity 1s ease';
       spark.style.transform = `translate(${endX}px, ${endY}px) scale(0)`;
       spark.style.opacity = '0';
     });
 
-    setTimeout(() => spark.remove(), 1200);
+    sceneTimeout(() => spark.remove(), 1200);
   }
 }
 
@@ -236,6 +236,9 @@ function createSparkles(x, y) {
 function showStarrySky() {
   const sky = document.getElementById('sky');
   const starsContainer = document.getElementById('skyStars');
+
+  // Идемпотентность: не плодим звёзды при повторном вызове
+  starsContainer.innerHTML = '';
 
   // Создаём звёзды
   for (let i = 0; i < 80; i++) {
@@ -316,7 +319,6 @@ function showCatsWithStarAssembly() {
     },
   ];
 
-  const stage = document.getElementById('catsStage');
   const catsRow = document.getElementById('catsRow');
   const assemblyContainer = document.getElementById('starAssembly');
   const catDialog = document.getElementById('catDialog');
@@ -334,7 +336,7 @@ function showCatsWithStarAssembly() {
 
     // Авто-скрытие через ~6 секунд
     clearTimeout(catDialogTimer);
-    catDialogTimer = setTimeout(hideBottomSheet, 6000);
+    catDialogTimer = sceneTimeout(hideBottomSheet, 6000);
   }
 
   // Скрытие карточки
@@ -354,7 +356,7 @@ function showCatsWithStarAssembly() {
   // Поздравление: пауза ~2 с после появления последнего котика, затем сияние
   function scheduleGreeting() {
     if (greetingTimer || viewedCats.size >= totalCats) return;
-    greetingTimer = setTimeout(() => {
+    greetingTimer = sceneTimeout(() => {
       greetingTimer = null;
       if (viewedCats.size >= totalCats) return;
       if (greetingEl) greetingEl.classList.add('cats-layer__greeting--visible');
@@ -374,9 +376,9 @@ function showCatsWithStarAssembly() {
     const btn = document.getElementById('btnMore');
 
     // Поздравление гаснет, затем появляется кнопка
-    setTimeout(() => {
+    sceneTimeout(() => {
       if (greetingEl) greetingEl.classList.remove('cats-layer__greeting--visible');
-      setTimeout(() => btn.classList.add('btn-more--visible'), 900);
+      sceneTimeout(() => btn.classList.add('btn-more--visible'), 900);
     }, 600);
   }
 
@@ -425,7 +427,7 @@ function showCatsWithStarAssembly() {
 
   // Этап 4: Звёзды собираются в котиков
   // Получаем позиции будущих котиков (после небольшой задержки для рендера)
-  setTimeout(() => {
+  sceneTimeout(() => {
     const catPositions = catElements.map((catEl) => {
       const rect = catEl.getBoundingClientRect();
       return {
@@ -437,7 +439,7 @@ function showCatsWithStarAssembly() {
     // Для каждого котика создаём звёзды, которые слетаются к нему
     catPositions.forEach((targetPos, catIndex) => {
       // Задержка между сборкой котиков
-      setTimeout(() => {
+      sceneTimeout(() => {
         const starCount = 14 + Math.floor(Math.random() * 6);
         const fragment = document.createDocumentFragment();
 
@@ -469,7 +471,7 @@ function showCatsWithStarAssembly() {
 
         // После того как звёзды полностью собрались и исчезли — показываем котика
         // Звёзды: delay(до 400) + duration(1500-2300) + финальная пауза(500) ≈ 2400-3200ms
-        setTimeout(() => {
+        sceneTimeout(() => {
           const catEl = catElements[catIndex];
           catEl.style.visibility = 'visible';
           catEl.style.transition = 'opacity 1s ease, transform 1s ease';
@@ -492,15 +494,15 @@ function showCatsWithStarAssembly() {
           `;
           document.body.appendChild(flash);
           requestAnimationFrame(() => {
-            flash.style.transition = 'all 0.8s ease-out';
+            flash.style.transition = 'transform 0.8s ease-out, opacity 0.8s ease-out';
             flash.style.transform = 'scale(3.5)';
             flash.style.opacity = '0';
           });
-          setTimeout(() => flash.remove(), 900);
+          sceneTimeout(() => flash.remove(), 900);
 
           // Искры-частицы вокруг котика (двойной залп)
           createSparkles(targetPos.x, targetPos.y);
-          setTimeout(() => createSparkles(targetPos.x, targetPos.y), 80);
+          sceneTimeout(() => createSparkles(targetPos.x, targetPos.y), 80);
 
           // Последний котик появился — запускаем показ поздравления
           if (catIndex === cats.length - 1) {
@@ -514,16 +516,9 @@ function showCatsWithStarAssembly() {
   // Кнопка «Хочу ещё!» — ведёт к мини-игре
   document.getElementById('btnMore').addEventListener('click', () => {
     layer.classList.remove('cats-layer--visible');
-    setTimeout(() => showMinigame(), 500);
+    sceneTimeout(() => showMinigame(), 500);
   });
 }
-
-// Сохраняем оригинальную showCats для обратной совместимости
-function showCats() {
-  showCatsWithStarAssembly();
-}
-
-
 
 // ===== Взрыв сердечек при клике на котика =====
 function createHeartBurst(element) {
@@ -543,17 +538,17 @@ function createHeartBurst(element) {
       font-size: 1.5rem;
       pointer-events: none;
       z-index: 1100;
-      transition: all 0.8s ease-out;
+      transition: transform 0.8s ease-out, opacity 0.8s ease-out;
     `;
     document.body.appendChild(heart);
 
-    setTimeout(() => {
+    sceneTimeout(() => {
       const angle = (i / 8) * Math.PI * 2;
       const distance = 60 + Math.random() * 40;
       heart.style.transform = `translate(${Math.cos(angle) * distance}px, ${Math.sin(angle) * distance}px) scale(0)`;
       heart.style.opacity = '0';
     }, 10);
 
-    setTimeout(() => heart.remove(), 900);
+    sceneTimeout(() => heart.remove(), 900);
   }
 }

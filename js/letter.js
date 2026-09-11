@@ -31,7 +31,7 @@ function createFloatingDecor() {
     layer.appendChild(el);
 
     // Плавное появление
-    setTimeout(() => { el.style.opacity = '0.5'; }, 100 + i * 200);
+    sceneTimeout(() => { el.style.opacity = '0.5'; }, 100 + i * 200);
   });
 }
 
@@ -72,16 +72,16 @@ function typewriterEffect(text, elementId, onComplete) {
     return lineEl;
   });
 
+  // Один мигающий курсор на всё письмо — переставляем, а не пересоздаём на каждый символ
+  const cursor = document.createElement('span');
+  cursor.className = 'letter__cursor';
+
   let lineIndex = 0;
   let charIndex = 0;
 
-  function removeCursor() {
-    element.querySelectorAll('.letter__cursor').forEach((c) => c.remove());
-  }
-
   function type() {
     if (lineIndex >= lines.length) {
-      removeCursor();
+      cursor.remove();
       if (onComplete) onComplete();
       return;
     }
@@ -98,20 +98,17 @@ function typewriterEffect(text, elementId, onComplete) {
       lineEl.textContent += line[charIndex];
       charIndex++;
 
-      // Мигающий курсор в конце текущей строки
-      removeCursor();
-      const cursor = document.createElement('span');
-      cursor.className = 'letter__cursor';
+      // Курсор в конце текущей строки
       lineEl.appendChild(cursor);
 
       // 50–80 мс/символ
       const delay = 50 + Math.random() * 30;
-      setTimeout(type, delay);
+      sceneTimeout(type, delay);
     } else {
       lineIndex++;
       charIndex = 0;
       // Небольшая пауза перед следующей строкой
-      setTimeout(type, line === '' ? 40 : 120);
+      sceneTimeout(type, line === '' ? 40 : 120);
     }
   }
 
