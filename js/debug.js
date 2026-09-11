@@ -1,6 +1,13 @@
-// ===== Дебаг-режим (5.1) =====
+// ===== Дебаг-режим (5.1 + OBSH-1) =====
 let debugMode = false;
 let debugCodeBuffer = '';
+
+// Быстрый переход к сценам по клавишам 1/2/3 (только в дебаг-режиме)
+const DEBUG_SCENES = {
+  '1': { label: 'Котики', show: () => showCatsWithStarAssembly() },
+  '2': { label: 'Мини-игра', show: () => showMinigame() },
+  '3': { label: 'Письмо', show: () => showLetter() },
+};
 
 function setupDebugMode() {
   document.addEventListener('keydown', (e) => {
@@ -14,35 +21,95 @@ function setupDebugMode() {
       // Проверяем код
       if (debugCodeBuffer === 'dev') {
         debugCodeBuffer = '';
-        debugMode = !debugMode;
-
-        if (debugMode) {
-          // Пропускаем задачи и запускаем сюрприз сразу
-          const boardElement = document.getElementById('board');
-          boardElement.style.transition = 'none';
-          boardElement.style.opacity = '0';
-          boardElement.style.pointerEvents = 'none';
-
-          const gameArea = document.querySelector('.game-area');
-          gameArea.style.opacity = '0';
-          gameArea.style.pointerEvents = 'none';
-
-          document.getElementById('taskIndicator').textContent = '🐛 Дебаг';
-
-          // Показываем индикатор дебага
-          const indicator = document.getElementById('debugIndicator');
-          if (indicator) indicator.classList.add('debug-indicator--visible');
-
-          setTimeout(() => startSurprise(), 100);
-        } else {
-          // Выход из дебаг-режима — перезагрузка
-          location.reload();
-        }
+        toggleDebugMode();
       }
-    } else if (e.key.length === 1) {
-      // Любая другая печатная клавиша — сбрасывает буфер
+      return;
+    }
+
+    // Горячие клавиши сцен — только пока включён дебаг-режим
+    if (debugMode && DEBUG_SCENES[e.key]) {
+      e.preventDefault();
+      debugPlayScene(e.key);
+      return;
+    }
+
+    // Любая другая печатная клавиша — сбрасывает буфер
+    if (e.key.length === 1) {
       debugCodeBuffer = '';
     }
   });
 }
 
+function toggleDebugMode() {
+  debugMode = !debugMode;
+
+  if (debugMode) {
+    enterDebugMode();
+  } else {
+    // Выход из дебаг-режима — полная перезагрузка
+    location.reload();
+  }
+}
+
+function enterDebugMode() {
+  // Пропускаем задачи: прячем доску и игровую область
+  const boardElement = document.getElementById('board');
+  boardElement.style.transition = 'none';
+  boardElement.style.opacity = '0';
+  boardElement.style.pointerEvents = 'none';
+
+  const gameArea = document.querySelector('.game-area');
+  gameArea.style.opacity = '0';
+  gameArea.style.pointerEvents = 'none';
+
+  document.getElementById('taskIndicator').textContent = '🐛 Дебаг';
+
+  // Показываем индикатор с подсказкой по горячим клавишам
+  const indicator = document.getElementById('debugIndicator');
+  if (indicator) {
+    indicator.textContent = '🐛 DEBUG · 1 котики · 2 мини-игра · 3 письмо';
+    indicator.classList.add('debug-indicator--visible');
+  }
+
+  // Запускаем сюрприз-цепочку с начала
+  setTimeout(() => startSurprise(), 100);
+}
+
+// Чисто переключает слои и заново проигрывает выбранную сцену
+function debugPlayScene(key) {
+  const scene = DEBUG_SCENES[key];
+  if (!scene) return;
+
+  resetAllScenes();
+  ensureStarrySky();
+
+  const indicator = document.getElementById('debugIndicator');
+  if (indicator) indicator.textContent = `🐛 DEBUG · ${scene.label}`;
+
+  // Небольшая пауза, чтобы предыдущий слой успел погаснуть
+  setTimeout(() => scene.show(), 150);
+}
+
+// Сброс всех сцен: скрывает и очищает слои, убирает «висящие» элементы body
+function resetAllScenes() {
+  // Останавливаем мини-игру, если она запущена
+  if (typeof cleanupMinigame === 'function') cleanupMinigame();
+
+  ['catsLayer', 'minigameLayer', 'letterLayer'].forEach((id) => {
+    const layer = document.getElementById(id);
+    if (!layer) return;
+    layer.classList.remove('cats-layer--visible', 'minigame-layer--visible', 'letter-layer--visible');
+    layer.innerHTML = '';
+  });
+
+  // Элементы, которые сцены добавляют напрямую в body
+  document.querySelectorAll('#surpriseDim, .assembly-star, .confetti').forEach((el) => el.remove());
+}
+
+// Показывает звёздное небо, если оно ещё не зажжено (фон для сцен)
+function ensureStarrySky() {
+  const sky = document.getElementById('sky');
+  if (sky && !sky.classList.contains('sky--visible')) {
+    showStarrySky();
+  }
+}
