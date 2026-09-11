@@ -312,6 +312,10 @@ function showCatsWithStarAssembly() {
   const catDialogText = document.getElementById('catDialogText');
   let catDialogTimer = null;
 
+  // Поздравление показываем, когда появился последний котик
+  const greetingEl = document.querySelector('.cats-layer__greeting');
+  let greetingTimer = null;
+
   // Функция показа центральной карточки с пожеланием
   function showBottomSheet(message) {
     catDialogText.textContent = message;
@@ -336,23 +340,31 @@ function showCatsWithStarAssembly() {
     }
   });
 
+  // Поздравление: пауза ~2 с после появления последнего котика, затем сияние
+  function scheduleGreeting() {
+    if (greetingTimer || viewedCats.size >= totalCats) return;
+    greetingTimer = setTimeout(() => {
+      greetingTimer = null;
+      if (viewedCats.size >= totalCats) return;
+      if (greetingEl) greetingEl.classList.add('cats-layer__greeting--visible');
+    }, 2000);
+  }
+
   // Проверка — все ли котики просмотрены
   function checkAllCatsViewed() {
     if (viewedCats.size < totalCats) return;
 
-    const greeting = document.querySelector('.cats-layer__greeting');
+    // Если приветствие ещё не успело появиться — отменяем его
+    clearTimeout(greetingTimer);
+    greetingTimer = null;
+
     const btn = document.getElementById('btnMore');
 
-    // Пауза ~2 с, затем поздравление появляется с сиянием
+    // Поздравление гаснет, затем появляется кнопка
     setTimeout(() => {
-      if (greeting) greeting.classList.add('cats-layer__greeting--visible');
-
-      // Поздравление держится, затем гаснет — только потом появляется кнопка
-      setTimeout(() => {
-        if (greeting) greeting.classList.remove('cats-layer__greeting--visible');
-        setTimeout(() => btn.classList.add('btn-more--visible'), 900);
-      }, 3500);
-    }, 2000);
+      if (greetingEl) greetingEl.classList.remove('cats-layer__greeting--visible');
+      setTimeout(() => btn.classList.add('btn-more--visible'), 900);
+    }, 600);
   }
 
   // Создаём невидимые элементы котиков (будут появляться после сборки)
@@ -511,6 +523,11 @@ function showCatsWithStarAssembly() {
           // Искры-частицы вокруг котика (двойной залп)
           createSparkles(targetPos.x, targetPos.y);
           setTimeout(() => createSparkles(targetPos.x, targetPos.y), 80);
+
+          // Последний котик появился — запускаем показ поздравления
+          if (catIndex === cats.length - 1) {
+            scheduleGreeting();
+          }
         }, 2800); // Ждём пока все звёзды завершат анимацию и исчезнут
       }, catIndex * 1400); // Интервал между котиками
     });
