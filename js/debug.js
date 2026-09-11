@@ -74,7 +74,7 @@ function enterDebugMode() {
   }
 
   // Запускаем сюрприз-цепочку с начала
-  setTimeout(() => startSurprise(), 100);
+  sceneTimeout(() => startSurprise(), 100);
 }
 
 // Чисто переключает слои и заново проигрывает выбранную сцену
@@ -89,7 +89,7 @@ function debugPlayScene(key) {
   if (indicator) indicator.textContent = `🐛 DEBUG · ${scene.label}`;
 
   // Небольшая пауза, чтобы предыдущий слой успел погаснуть
-  setTimeout(() => scene.show(), 150);
+  sceneTimeout(() => scene.show(), 150);
 }
 
 // ===== Реестр таймеров сцен (OBSH-2) =====
@@ -126,7 +126,7 @@ function resetAllScenes() {
   });
 
   // Элементы, которые сцены добавляют напрямую в body
-  document.querySelectorAll('#surpriseDim, .assembly-star, .confetti').forEach((el) => el.remove());
+  document.querySelectorAll('#surpriseDim, .assembly-star, .confetti, .cosmic-popup').forEach((el) => el.remove());
 }
 
 // Показывает звёздное небо, если оно ещё не зажжено (фон для сцен)

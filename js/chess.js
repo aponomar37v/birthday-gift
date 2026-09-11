@@ -312,13 +312,13 @@ function playSuccessAnimation() {
   boardElement.style.filter = 'brightness(1.2)';
 
   // Вторая пульсация
-  setTimeout(() => {
+  sceneTimeout(() => {
     boardElement.style.boxShadow = '0 0 20px rgba(255, 215, 0, 0.3), var(--shadow-lg)';
     boardElement.style.filter = 'brightness(1.1)';
   }, 400);
 
   // Возврат к нормальному состоянию
-  setTimeout(() => {
+  sceneTimeout(() => {
     boardElement.style.boxShadow = 'var(--shadow-lg)';
     boardElement.style.filter = '';
   }, 900);
@@ -341,9 +341,9 @@ function showCosmicPopup(text, duration = 2000) {
   });
 
   // Автоскрытие
-  setTimeout(() => {
+  sceneTimeout(() => {
     popup.classList.remove('cosmic-popup--visible');
-    setTimeout(() => popup.remove(), 400);
+    sceneTimeout(() => popup.remove(), 400);
   }, duration);
 }
 
