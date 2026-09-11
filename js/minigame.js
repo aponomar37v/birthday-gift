@@ -111,6 +111,8 @@ function gameLoop(timestamp) {
       state.finishing = true;
       const goal = document.getElementById('obstacleGoal');
       if (goal) goal.classList.add('obstacle-game__goal--visible');
+      // MINI-1: восходящая гамма на финише
+      playFinishFanfare();
     }
   } else {
     // Финишная черта движется к котику
@@ -316,6 +318,9 @@ function showFinishCelebration() {
   const layer = document.getElementById('minigameLayer');
   if (!layer) return;
 
+  // MINI-1: аккорд в момент «ФИНИШа» и конфетти
+  playFinishChord();
+
   const finish = document.createElement('div');
   finish.className = 'finish-title';
   finish.textContent = 'ФИНИШ';
@@ -359,11 +364,31 @@ function minigameWin() {
   // 5.4: празднование финиша
   showFinishCelebration();
 
-  // 5.5: кроссфейд в письмо — письмо проявляется, пока гаснет мини-игра
+  // MINI-2: захватывающий переход к письму — крешендо ~4 с,
+  // белая вспышка и низкий удар в кульминации, письмо выступает из белого
+  const TRANSITION = 4000;
+  playLetterTransition(TRANSITION / 1000);
+
   setTimeout(() => {
+    showWhiteFlash();
     showLetter();
+  }, TRANSITION - 500);
+
+  setTimeout(() => {
     cleanupMinigame();
-  }, 4000);
+  }, TRANSITION + 500);
+}
+
+// MINI-2: белая вспышка, из которой проявляется письмо
+function showWhiteFlash() {
+  const flash = document.createElement('div');
+  flash.className = 'letter-flash';
+  document.body.appendChild(flash);
+  requestAnimationFrame(() => flash.classList.add('letter-flash--visible'));
+
+  // Пик белого — в кульминации, затем растворяем, открывая письмо
+  setTimeout(() => flash.classList.remove('letter-flash--visible'), 500);
+  setTimeout(() => flash.remove(), 1800);
 }
 
 function resetMinigame() {

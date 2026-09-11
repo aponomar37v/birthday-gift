@@ -246,6 +246,121 @@ function playCheckmateChime() {
   }, 2000);
 }
 
+// MINI-1: восходящая гамма в момент, когда открывается финиш
+function playFinishFanfare() {
+  if (!audioContext) return;
+  if (audioContext.state === 'suspended') audioContext.resume();
+
+  const now = audioContext.currentTime + 0.02;
+  const bus = audioContext.createGain();
+  bus.gain.setValueAtTime(0.9, now);
+  bus.connect(audioContext.destination);
+
+  // Восходящая ля-минорная гамма на две октавы
+  const scale = [440.00, 493.88, 523.25, 587.33, 659.25, 698.46, 783.99, 880.00];
+
+  scale.forEach((freq, i) => {
+    const t = now + i * 0.11;
+    const osc = audioContext.createOscillator();
+    const noteGain = audioContext.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, t);
+
+    noteGain.gain.setValueAtTime(0.0001, t);
+    noteGain.gain.linearRampToValueAtTime(0.10, t + 0.01);
+    noteGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+
+    osc.connect(noteGain);
+    noteGain.connect(bus);
+    osc.start(t);
+    osc.stop(t + 0.55);
+  });
+
+  setTimeout(() => {
+    try { bus.disconnect(); } catch (e) { /* уже отключена */ }
+  }, 2500);
+}
+
+// MINI-1: светлый аккорд в момент «ФИНИШа» и конфетти
+function playFinishChord() {
+  if (!audioContext) return;
+  if (audioContext.state === 'suspended') audioContext.resume();
+
+  const now = audioContext.currentTime + 0.02;
+  const bus = audioContext.createGain();
+  bus.gain.setValueAtTime(1, now);
+  bus.connect(audioContext.destination);
+
+  // Мажорный аккорд (до-мажор) — праздничный удар
+  [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
+    const osc = audioContext.createOscillator();
+    const noteGain = audioContext.createGain();
+
+    osc.type = i === 0 ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+
+    noteGain.gain.setValueAtTime(0.0001, now);
+    noteGain.gain.linearRampToValueAtTime(0.11, now + 0.02);
+    noteGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
+
+    osc.connect(noteGain);
+    noteGain.connect(bus);
+    osc.start(now);
+    osc.stop(now + 2.3);
+  });
+
+  setTimeout(() => {
+    try { bus.disconnect(); } catch (e) { /* уже отключена */ }
+  }, 2600);
+}
+
+// MINI-2: крешендо-ризер перед письмом + мягкий низкий удар в кульминации.
+// duration — длительность нарастания в секундах (удар звучит в её конце).
+function playLetterTransition(duration) {
+  if (!audioContext) return;
+  if (audioContext.state === 'suspended') audioContext.resume();
+
+  const now = audioContext.currentTime + 0.02;
+  const end = now + duration;
+
+  // Ризер: пила через раскрывающийся фильтр, нарастает по высоте и громкости
+  const riserGain = audioContext.createGain();
+  riserGain.gain.setValueAtTime(0.0001, now);
+  riserGain.gain.exponentialRampToValueAtTime(0.13, end - 0.1);
+  riserGain.gain.exponentialRampToValueAtTime(0.0001, end + 0.05);
+  riserGain.connect(audioContext.destination);
+
+  const filter = audioContext.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.Q.setValueAtTime(3, now);
+  filter.frequency.setValueAtTime(300, now);
+  filter.frequency.exponentialRampToValueAtTime(4000, end);
+  filter.connect(riserGain);
+
+  const riser = audioContext.createOscillator();
+  riser.type = 'sawtooth';
+  riser.frequency.setValueAtTime(110, now);
+  riser.frequency.exponentialRampToValueAtTime(880, end);
+  riser.connect(filter);
+  riser.start(now);
+  riser.stop(end + 0.1);
+
+  // Мягкий низкий удар в кульминации
+  const hit = audioContext.createOscillator();
+  const hitGain = audioContext.createGain();
+  hit.type = 'sine';
+  hit.frequency.setValueAtTime(80, end);
+  hit.frequency.exponentialRampToValueAtTime(45, end + 0.9);
+  hitGain.gain.setValueAtTime(0.0001, end);
+  hitGain.gain.linearRampToValueAtTime(0.22, end + 0.05);
+  hitGain.gain.exponentialRampToValueAtTime(0.0001, end + 1.2);
+  hit.connect(hitGain);
+  hitGain.connect(audioContext.destination);
+  hit.start(end);
+  hit.stop(end + 1.3);
+}
+
 // Автозапуск музыки при первом действии пользователя (обходит autoplay-политику)
 function setupMusicAutostart() {
   const events = ['pointerdown', 'touchstart', 'keydown'];
