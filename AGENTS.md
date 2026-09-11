@@ -3,36 +3,59 @@
 ## Project
 Single-page interactive birthday gift ("Задачник"). Zero-dependency static site:
 no build, package manager, tests, lint, or CI. To run, open `index.html` in a
-browser (network needed for the Google `Caveat` font). Verify changes manually.
+browser (network needed for the Google `Caveat` font). Verify changes manually;
+for a quick syntax check run `node --check js/<file>.js`.
 
 ## Structure
 - `index.html` — page shell, inline `<symbol>` SVG chess pieces, and the scene
   layers: `#sky`, `#catsLayer`, `#minigameLayer`, `#letterLayer`, plus
-  `#debugIndicator`.
-- `script.js` — all logic in one global script loaded at the end of `body`; no
-  modules or imports.
-- `style.css` — all styling; theme is `:root` CSS variables.
-- `pieces/` — unreferenced assets. Real piece sprites are the inline SVG symbols
-  in `index.html`; do not wire this folder up.
-- `CONCEPT.md` — Russian design doc.
+  `#debugIndicator`. Loads `style.css` and the `js/*.js` scripts.
+- `style.css` — all styling in one file, split into sections by
+  `/* ===== ... ===== */` comments; theme is `:root` CSS variables.
+- `js/` — all logic, split by feature (plain `<script>` tags, no modules):
+  - `chess.js` — constants, `PUZZLES`, state, `init`, board render/UI, move rules
+  - `surprise.js` — `startSurprise`, sparkles, starry sky, cats
+  - `minigame.js` — the obstacle minigame + finish celebration
+  - `letter.js` — letter + typewriter
+  - `music.js` — Web Audio theme engine (`THEMES`)
+  - `debug.js` — `dev` debug mode
+  - `main.js` — bootstrap; **must be loaded last**
+- `TODO.md` — task backlog (see "Working with TODO").
+- `.gitignore` — the project is a git repo.
 
 ## How the app is wired (non-obvious)
 - It is a linear scripted experience, not a router: 3 chess puzzles →
   `startSurprise()` → cats → minigame → letter (final scene, stays on screen).
   Scenes are chained with `setTimeout` and `--visible` classes on the layers.
+- Scripts are classic globals, not modules. Feature files call each other's
+  functions at runtime (after load), so their order does not matter — but the
+  bootstrap calls (`init()`, `setupDebugMode()`, `setupMusicAutostart()`) live in
+  `main.js`, which must be last.
 - Global mutable state (`board`, `selectedCell`, `minigameState`, ...); no state
   library. Re-render by replacing `innerHTML` / toggling layer classes.
 - Chess is custom (`getValidMoves`, `isCheckmate`, ...). Board is 8×8, row 0 =
   rank 8, white moves up (direction `-1`). Only white moves; black pieces are
   static. Puzzles live in `PUZZLES`; use `extraPieces` for pieces off the grid.
+- Music is synthesized with the Web Audio API (`THEMES`: 4 stage themes that
+  loop with a 2s pause and crossfade on scene change); there are no audio files.
+  It starts on the first user gesture, plays indefinitely and has no mute button.
+  The letter is the last scene, so no fade-out is needed.
+
+## Working with TODO.md
+`TODO.md` holds tasks only; architecture and conventions live here, history in git.
+- Item format: `- [ ] 🟡 Short title — what and where (file/function)`.
+- Priorities: 🔴 high · 🟡 medium · 🟢 low · 🐛 bug.
+- Sections: `## Backlog` (ordered by priority), `## Идеи` (unsorted someday),
+  `## Сделано` (done, dated). There is no "in progress" section.
+- Update `TODO.md` in the same change as the code.
+- On completion: check `[x]` and move the item to `## Сделано` with the date.
+- Clarify unclear tasks with the user instead of guessing.
 
 ## Conventions / gotchas
 - All user-facing text and code comments are Russian. Keep new strings Russian.
 - Debug shortcut: type `dev` anywhere to skip the puzzles and jump into the
   surprise chain; type `dev` again to reload. Use this to test later scenes.
-- `style.css` has some dead/duplicated code; match the existing file, there is
-  no single source of truth.
-- Music is synthesized with the Web Audio API (`THEMES`: 4 stage themes that
-  loop with a 2s pause and crossfade on scene change); there are no audio files.
-  It starts on the first user gesture, plays indefinitely and has no mute button.
-  The letter is the last scene, so no fade-out is needed.
+- `style.css` is one file with some dead/duplicated code; match the existing
+  file and keep new rules inside the relevant section — there is no single
+  source of truth.
+- Commit messages: short imperative, e.g. `minigame: lower jump height`.
