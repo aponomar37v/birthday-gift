@@ -13,11 +13,78 @@ const PIECES = {
   P: { name: 'пешка', sprite: 'piece-wP' },
 };
 
-// ===== Генерация SVG-фигуры =====
-function createPieceSVG(piece) {
-  const symbolId = piece.color === 'w' ? `piece-w${piece.type}` : `piece-b${piece.type}`;
-  const colorClass = piece.color === 'w' ? 'piece--white' : 'piece--black';
-  return `<svg class="piece ${colorClass}" viewBox="0 0 45 45"><use href="#${symbolId}"/></svg>`;
+// ===== Клетки и фигуры доски создаются один раз, далее только обновляются =====
+let cellElements = []; // [row][col] -> div.cell
+
+function ensureBoardCells(boardElement) {
+  if (cellElements.length === 8) return;
+
+  boardElement.innerHTML = '';
+  cellElements = [];
+
+  for (let row = 0; row < 8; row++) {
+    const rowEls = [];
+    for (let col = 0; col < 8; col++) {
+      const cell = document.createElement('div');
+      const isLight = (row + col) % 2 === 0;
+      cell.classList.add('cell', isLight ? 'cell--light' : 'cell--dark');
+      cell.dataset.row = row;
+      cell.dataset.col = col;
+      boardElement.appendChild(cell);
+      rowEls.push(cell);
+    }
+    cellElements.push(rowEls);
+  }
+}
+
+function updateBoardPieces() {
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      const cell = cellElements[row][col];
+      const piece = board[row][col];
+      let svg = cell.querySelector('svg.piece');
+
+      if (!piece) {
+        if (svg) svg.remove();
+        continue;
+      }
+
+      if (!svg) {
+        svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 45 45');
+        svg.classList.add('piece');
+        const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+        svg.appendChild(use);
+        cell.appendChild(svg);
+      }
+
+      svg.classList.toggle('piece--white', piece.color === 'w');
+      svg.classList.toggle('piece--black', piece.color === 'b');
+      svg.querySelector('use').setAttribute('href', `#piece-${piece.color}${piece.type}`);
+    }
+  }
+}
+
+function updateHighlights() {
+  const valid = new Set();
+  if (selectedCell) {
+    for (const move of getValidMoves(selectedCell.row, selectedCell.col)) {
+      valid.add(move.row * 8 + move.col);
+    }
+  }
+
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      const cell = cellElements[row][col];
+      const isSelected = !!selectedCell && selectedCell.row === row && selectedCell.col === col;
+      cell.classList.toggle('cell--selected', isSelected);
+      cell.classList.remove('cell--valid-move', 'cell--valid-capture');
+
+      if (!valid.has(row * 8 + col)) continue;
+      const target = board[row][col];
+      cell.classList.add(target && target.color === 'b' ? 'cell--valid-capture' : 'cell--valid-move');
+    }
+  }
 }
 
 // ===== 3 задачки на мат =====
@@ -129,48 +196,12 @@ function loadPuzzle(index) {
 }
 
 // ===== Отрисовка доски =====
+// Клетки создаются один раз, при рендере обновляются только фигуры и подсветка.
 function renderBoard() {
   const boardElement = document.getElementById('board');
-  boardElement.innerHTML = '';
-
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
-      const cell = document.createElement('div');
-      const isLight = (row + col) % 2 === 0;
-      cell.classList.add('cell', isLight ? 'cell--light' : 'cell--dark');
-      cell.dataset.row = row;
-      cell.dataset.col = col;
-
-      // Подсветка выбранной клетки
-      if (selectedCell && selectedCell.row === row && selectedCell.col === col) {
-        cell.classList.add('cell--selected');
-      }
-
-      // Подсветка допустимых ходов
-      if (selectedCell) {
-        const validMoves = getValidMoves(selectedCell.row, selectedCell.col);
-        const isValidMove = validMoves.some(m => m.row === row && m.col === col);
-        if (isValidMove) {
-          const targetPiece = board[row][col];
-          if (targetPiece && targetPiece.color === 'b') {
-            cell.classList.add('cell--valid-capture');
-          } else {
-            cell.classList.add('cell--valid-move');
-          }
-        }
-      }
-
-      // Фигура (SVG)
-      const piece = board[row][col];
-      if (piece) {
-        const pieceEl = document.createElement('div');
-        pieceEl.innerHTML = createPieceSVG(piece);
-        cell.appendChild(pieceEl.firstElementChild);
-      }
-
-      boardElement.appendChild(cell);
-    }
-  }
+  ensureBoardCells(boardElement);
+  updateBoardPieces();
+  updateHighlights();
 }
 
 // ===== Обновление UI =====
@@ -194,6 +225,7 @@ function setupEventListeners() {
       const piece = board[row][col];
       if (piece && piece.color === 'w') {
         selectedCell = { row, col };
+        playChessSound('select');
         renderBoard();
       }
     } else {
@@ -213,6 +245,7 @@ function setupEventListeners() {
       } else {
         // Недопустимый ход — снятие выделения
         selectedCell = null;
+        playChessSound('error');
         renderBoard();
       }
     }
@@ -250,7 +283,7 @@ function makeMove(fromRow, fromCol, toRow, toCol) {
     capturedBlack = prevCapturedBlack;
     selectedCell = null;
     renderBoard();
-    showMessage('Нельзя подставлять короля под шах! Попробуй ещё раз.');
+    playChessSound('error');
     return;
   }
 
@@ -260,22 +293,21 @@ function makeMove(fromRow, fromCol, toRow, toCol) {
   if (isCheckmate('b')) {
     // Мат! Задача решена
     renderBoard();
-    playSuccessAnimation(toRow, toCol);
+    playChessSound(captured ? 'capture' : 'move');
+    playSuccessAnimation();
     // На последней задаче перезвон заменяет звук перехода к котикам
     if (currentPuzzleIndex < PUZZLES.length - 1) {
       playCheckmateChime();
     }
     showCosmicPopup('Мат! 🎉 Задача решена!', 2500);
-    showMessage('Мат! 🎉 Задача решена!');
     solvedCount++;
 
-    setTimeout(() => {
+    sceneTimeout(() => {
       currentPuzzleIndex++;
       if (currentPuzzleIndex < PUZZLES.length) {
         loadPuzzle(currentPuzzleIndex);
         renderBoard();
         updateUI();
-        showMessage('');
       } else {
         startSurprise();
       }
@@ -286,21 +318,21 @@ function makeMove(fromRow, fromCol, toRow, toCol) {
     capturedWhite = prevCapturedWhite;
     capturedBlack = prevCapturedBlack;
     renderBoard();
+    playChessSound('error');
     showCosmicPopup('Шах, но не мат!', 1800);
-    showMessage('Шах, но не мат! Попробуй ещё раз.');
   } else {
     // Обычный ход — не мат
     board = prevBoard;
     capturedWhite = prevCapturedWhite;
     capturedBlack = prevCapturedBlack;
     renderBoard();
+    playChessSound('error');
     showCosmicPopup('Попробуй ещё раз!', 1500);
-    showMessage('Не мат. Попробуй ещё раз!');
   }
 }
 
 // ===== Анимация успеха — золотое свечение доски =====
-function playSuccessAnimation(row, col) {
+function playSuccessAnimation() {
   const boardElement = document.getElementById('board');
 
   // Пульсирующее золотое свечение всей доски
@@ -319,12 +351,6 @@ function playSuccessAnimation(row, col) {
     boardElement.style.boxShadow = 'var(--shadow-lg)';
     boardElement.style.filter = '';
   }, 900);
-}
-
-// ===== Показ сообщения =====
-function showMessage(text) {
-  // Сообщения теперь показываются через showCosmicPopup
-  // Эта функция оставлена для совместимости
 }
 
 // ===== Космическое всплывающее сообщение =====
@@ -619,10 +645,5 @@ function isCheckmate(color) {
   }
 
   return true; // Нет спасающих ходов — мат
-}
-
-// ===== Живая доска (отключена) =====
-function updateLivingBoard(solvedCount) {
-  // Стадии оживления убраны — доска не меняется между задачами
 }
 
