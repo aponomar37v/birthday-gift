@@ -107,12 +107,16 @@ function doJump() {
   if (!minigameState || minigameState.catAction !== null) return;
   minigameState.catAction = 'jump';
   minigameState.catActionElapsed = 0;
+  // MINI-1: звук прыжка
+  playCatJumpSound();
 }
 
 function doDuck() {
   if (!minigameState || minigameState.catAction !== null) return;
   minigameState.catAction = 'duck';
   minigameState.catActionElapsed = 0;
+  // MINI-1: звук приседа
+  playCatDuckSound();
 }
 
 function gameLoop(timestamp) {

@@ -903,6 +903,121 @@ function playChessSound(kind) {
   }
 }
 
+// MINI-1: короткий упругий «бойнг» прыжка котика
+function playCatJumpSound() {
+  if (!audioContext) return;
+  if (audioContext.state === 'suspended') audioContext.resume();
+
+  const out = sfxOutput();
+  const now = audioContext.currentTime + 0.01;
+
+  // Основной тон: подъём вверх
+  const osc = audioContext.createOscillator();
+  const g = audioContext.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(320, now);
+  osc.frequency.exponentialRampToValueAtTime(760, now + 0.16);
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.linearRampToValueAtTime(0.12, now + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+  osc.connect(g);
+  g.connect(out);
+  osc.start(now);
+  osc.stop(now + 0.22);
+
+  // Лёгкий высокий щелчок — «отталкивание» от земли
+  const tick = audioContext.createOscillator();
+  const tickGain = audioContext.createGain();
+  tick.type = 'square';
+  tick.frequency.setValueAtTime(1200, now);
+  tickGain.gain.setValueAtTime(0.0001, now);
+  tickGain.gain.linearRampToValueAtTime(0.035, now + 0.004);
+  tickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+  tick.connect(tickGain);
+  tickGain.connect(out);
+  tick.start(now);
+  tick.stop(now + 0.06);
+}
+
+// MINI-1: мягкий уход вниз — котик пригнулся
+function playCatDuckSound() {
+  if (!audioContext) return;
+  if (audioContext.state === 'suspended') audioContext.resume();
+
+  const out = sfxOutput();
+  const now = audioContext.currentTime + 0.01;
+
+  // Низкий скользящий тон вниз
+  const osc = audioContext.createOscillator();
+  const g = audioContext.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(420, now);
+  osc.frequency.exponentialRampToValueAtTime(160, now + 0.15);
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.linearRampToValueAtTime(0.11, now + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+  osc.connect(g);
+  g.connect(out);
+  osc.start(now);
+  osc.stop(now + 0.2);
+
+  // Короткий «шорох» приседа через полосовой фильтр
+  const dur = 0.13;
+  const buffer = audioContext.createBuffer(1, Math.ceil(audioContext.sampleRate * dur), audioContext.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+  }
+  const noise = audioContext.createBufferSource();
+  noise.buffer = buffer;
+  const filter = audioContext.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(900, now);
+  filter.frequency.exponentialRampToValueAtTime(400, now + dur);
+  filter.Q.value = 1.2;
+  const noiseGain = audioContext.createGain();
+  noiseGain.gain.setValueAtTime(0.0001, now);
+  noiseGain.gain.linearRampToValueAtTime(0.05, now + 0.01);
+  noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  noise.connect(filter);
+  filter.connect(noiseGain);
+  noiseGain.connect(out);
+  noise.start(now);
+  noise.stop(now + dur + 0.02);
+}
+
+// PISMO-2: тихий «царапок» пера под печатный эффект письма
+function playTypingSound() {
+  if (!audioContext) return;
+  if (audioContext.state === 'suspended') audioContext.resume();
+
+  const out = sfxOutput();
+  const now = audioContext.currentTime + 0.01;
+  const dur = 0.03;
+
+  // Очень короткий шумовой тик со случайной высотой — звучит живо
+  const buffer = audioContext.createBuffer(1, Math.ceil(audioContext.sampleRate * dur), audioContext.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+  }
+  const noise = audioContext.createBufferSource();
+  noise.buffer = buffer;
+  const filter = audioContext.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(1800 + Math.random() * 800, now);
+  filter.Q.value = 2;
+  const g = audioContext.createGain();
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.linearRampToValueAtTime(0.1, now + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  noise.connect(filter);
+  filter.connect(g);
+  g.connect(out);
+  noise.start(now);
+  noise.stop(now + dur + 0.01);
+}
+
 // Автозапуск музыки при первом действии пользователя (обходит autoplay-политику)
 function setupMusicAutostart() {
   const events = ['pointerdown', 'touchstart', 'keydown'];

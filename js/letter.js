@@ -39,8 +39,23 @@ function showLetter() {
   setTheme('letter');
   const layer = document.getElementById('letterLayer');
 
-  // Стих будет добавлен позже; пока — только обращение.
-  const poem = `Дорогая Туточка 💖`;
+  // Стих будет добавлен позже; пока — временная заглушка, чтобы послушать печатный эффект.
+  const poem = `Дорогая Туточка 💖
+
+Сегодня день особенный —
+сияет небосвод,
+и звёзды хоровод ведут,
+и радость настаёт.
+
+Пусть счастье будет рядышком
+и греет каждый час,
+а этот маленький подарок
+напомнит мне о нас.
+
+Ты — свет в моём окошке,
+улыбка и тепло,
+и в этот день рождения
+пусть будет лишь светло!`;
 
   layer.innerHTML = `
     <div class="letter">
@@ -96,6 +111,8 @@ function typewriterEffect(text, elementId, onComplete) {
 
     if (charIndex < line.length) {
       lineEl.textContent += line[charIndex];
+      // PISMO-2: тихий царапок пера на видимых символах (пробелы молчат)
+      if (line[charIndex] !== ' ') playTypingSound();
       charIndex++;
 
       // Курсор в конце текущей строки
