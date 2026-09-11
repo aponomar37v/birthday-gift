@@ -105,7 +105,7 @@ function openSecondLetter() {
   sceneTimeout(() => {
     renderLetter({
       text: LETTER_PROSE,
-      signature: 'Твоя Буся 🌸',
+      signature: 'Твой Буся 🌸',
       prose: true,
       onComplete: endLetterScene,
     });
