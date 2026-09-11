@@ -1417,6 +1417,106 @@ body::before {
   to { transform: translateX(-50%); }
 }
 
+/* ===== Главное меню «Космошахматы» ===== */
+.menu-layer {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1800;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.8s ease;
+  background:
+    radial-gradient(circle 2px at 12% 20%, rgba(255, 255, 255, 0.9) 99%, transparent 100%),
+    radial-gradient(circle 1.5px at 26% 68%, rgba(255, 255, 255, 0.75) 99%, transparent 100%),
+    radial-gradient(circle 2.5px at 44% 14%, rgba(255, 255, 255, 0.85) 99%, transparent 100%),
+    radial-gradient(circle 1.5px at 63% 42%, rgba(255, 255, 255, 0.7) 99%, transparent 100%),
+    radial-gradient(circle 2px at 78% 72%, rgba(255, 255, 255, 0.8) 99%, transparent 100%),
+    radial-gradient(circle 1.5px at 90% 28%, rgba(255, 255, 255, 0.75) 99%, transparent 100%),
+    radial-gradient(circle 1.5px at 34% 86%, rgba(255, 255, 255, 0.7) 99%, transparent 100%),
+    radial-gradient(circle 2px at 70% 10%, rgba(255, 255, 255, 0.8) 99%, transparent 100%),
+    radial-gradient(ellipse at 50% 40%,
+      rgba(80, 120, 200, 0.28) 0%,
+      transparent 62%
+    ),
+    linear-gradient(180deg,
+      #05060f 0%,
+      #0a1024 50%,
+      #0a1530 100%
+    );
+}
+
+.menu-layer--visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.menu {
+  text-align: center;
+  padding: 40px;
+}
+
+.menu__title {
+  font-size: 3.4rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin-bottom: 36px;
+  background: linear-gradient(90deg,
+    #7fd8ff 0%,
+    #ffffff 35%,
+    #ffd700 55%,
+    #ffffff 75%,
+    #7fd8ff 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: #7fd8ff;
+  filter:
+    drop-shadow(0 0 22px rgba(120, 200, 255, 0.55))
+    drop-shadow(0 2px 10px rgba(0, 0, 0, 0.5));
+  animation: menuTitleShimmer 6s linear infinite;
+}
+
+@keyframes menuTitleShimmer {
+  0% { background-position: 0% center; }
+  100% { background-position: 200% center; }
+}
+
+.menu__play {
+  padding: 16px 54px;
+  font-size: 1.3rem;
+  font-weight: 600;
+  font-family: var(--font-main);
+  color: #fff;
+  background: linear-gradient(135deg, #7fd8ff 0%, #4aa3ff 100%);
+  border: none;
+  border-radius: 50px;
+  cursor: pointer;
+  box-shadow: 0 8px 30px rgba(74, 163, 255, 0.55);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  animation: menuPlayPulse 2.4s ease-in-out infinite;
+}
+
+.menu__play:hover {
+  transform: scale(1.07);
+  box-shadow: 0 10px 40px rgba(74, 163, 255, 0.85);
+}
+
+@keyframes menuPlayPulse {
+  0%, 100% { box-shadow: 0 8px 30px rgba(74, 163, 255, 0.45); }
+  50% { box-shadow: 0 8px 44px rgba(74, 163, 255, 0.85); }
+}
+
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  .menu__title {
+    color: #7fd8ff;
+    -webkit-text-fill-color: #7fd8ff;
+  }
+}
+
 /* ===== Дебаг-индикатор ===== */
 .debug-indicator {
   display: none;

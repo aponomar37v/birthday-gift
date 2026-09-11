@@ -52,7 +52,9 @@ function toggleDebugMode() {
 }
 
 function enterDebugMode() {
-  // Пропускаем задачи: прячем доску и игровую область
+  // Пропускаем меню и задачи: прячем всё лишнее
+  if (typeof hideMainMenu === 'function') hideMainMenu();
+
   const boardElement = document.getElementById('board');
   boardElement.style.transition = 'none';
   boardElement.style.opacity = '0';

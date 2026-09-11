@@ -1,4 +1,4 @@
 // ===== Запуск =====
 setupDebugMode();
 setupMusicAutostart();
-init();
+showMainMenu();

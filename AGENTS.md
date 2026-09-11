@@ -21,6 +21,7 @@ are out of scope: mobile/tablet adaptivity is not required.
   - `minigame.js` — the obstacle minigame + finish celebration
   - `letter.js` — letter + typewriter
   - `music.js` — Web Audio engine: один непрерывный трек + слои сцен, перезвон при мате
+  - `menu.js` — главное меню «Космошахматы» (`showMainMenu`, `startGame`)
   - `debug.js` — `dev` debug mode
   - `main.js` — bootstrap; **must be loaded last**
 - `TODO.md` — task backlog (see "Working with TODO").
