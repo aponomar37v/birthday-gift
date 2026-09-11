@@ -4,6 +4,13 @@ function startSurprise() {
   playCatsTransitionSound();
   duckMusic(0.8);
 
+  // SHAH-1: заголовок задачи гаснет вместе с началом перехода
+  const taskIndicator = document.getElementById('taskIndicator');
+  if (taskIndicator) {
+    taskIndicator.style.transition = 'opacity 0.8s ease';
+    taskIndicator.style.opacity = '0';
+  }
+
   const boardElement = document.getElementById('board');
   boardElement.style.pointerEvents = 'none';
 
