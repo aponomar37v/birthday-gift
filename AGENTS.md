@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ## Project
-Single-page interactive birthday gift ("Задачник"). Zero-dependency static site:
+Single-page interactive birthday gift ("Космошахматы"). Zero-dependency static site:
 no build, package manager, tests, lint, or CI. To run, open `index.html` in a
 browser (network needed for the Google `Caveat` font). Verify changes manually;
 for a quick syntax check run `node --check js/<file>.js`.
