@@ -8,6 +8,7 @@ let pendingTheme = 'chess';  // сцена для запуска (до перв�
 let musicStarted = false;
 let layerGains = {};         // слой -> GainNode (включает/выключает слой)
 let loopStartTime = 0;       // время начала текущего проигрыша (audio time)
+let passIndex = 0;           // номер проигрыша (для вариаций на чётных)
 
 // --- Размер вальса: 3/4, ~90 BPM, 16 тактов (~32 с) ---
 const BPM = 90;
@@ -199,6 +200,72 @@ for (let g = 0; g < PROGRESSION.length / 2; g++) {
   LAYERS.leadSoft.push({ t: start + 2 * LETTER_BEAT, freq: tones[1] * 2, dur: 1.9, type: 'sine', gain: 0.035, attack: 0.8 });
 }
 
+// --- Варианты слоёв для чётных проходов (MUZ-4.2 + 4.4) ---
+// Ключа нет — слой звучит как в LAYERS.
+const VARIANTS = { melody: [], bass: [], pad: [], harp: [], harpSoft: [] };
+
+// Мелодия: первая половина как в LAYERS, вторая — спокойная и разреженная
+const MELODY_END_B = [
+  [8, 0, 880.00, 2], [8, 2, 523.25, 1],   // A5 C5
+  [9, 0, 880.00, 2], [9, 2, 698.46, 1],   // A5 F5
+  [10, 0, 783.99, 2], [10, 2, 587.33, 1], // G5 D5
+  [11, 0, 783.99, 2], [11, 2, 659.25, 1], // G5 E5
+  [12, 0, 698.46, 2], [12, 2, 523.25, 1], // F5 C5
+  [13, 0, 698.46, 2], [13, 2, 587.33, 1], // F5 D5
+  [14, 0, 987.77, 2], [14, 2, 830.61, 1], // B5 G#5
+  [15, 0, 880.00, 3],                     // A5 (весь такт)
+];
+
+VARIANTS.melody = LAYERS.melody
+  .filter((note) => note.t < 8 * BAR)
+  .concat(MELODY_END_B.map(([bar, beat, freq, beats]) => ({
+    t: bar * BAR + beat * BEAT,
+    freq: freq,
+    dur: Math.max(0.5, beats * BEAT * 0.95),
+    type: 'sine',
+    gain: 0.11,
+    attack: 0.01,
+  })));
+
+PROGRESSION.forEach((chord, bar) => {
+  const start = bar * BAR;
+  const tones = CHORDS[chord];
+  const root = BASS_NOTES[chord];
+
+  // Бас: вальсовое «pah-pah» на 2-ю и 3-ю доли
+  VARIANTS.bass.push({ t: start, freq: root, dur: BAR * 0.9, type: 'sine', gain: 0.16, attack: 0.02 });
+  VARIANTS.bass.push({ t: start + BEAT, freq: root * 1.5, dur: 0.5, type: 'sine', gain: 0.085, attack: 0.02 });
+  VARIANTS.bass.push({ t: start + 2 * BEAT, freq: root * 1.5, dur: 0.5, type: 'sine', gain: 0.085, attack: 0.02 });
+
+  // Пэд: аккорд мягко «раскатывается»
+  tones.forEach((freq, i) => {
+    VARIANTS.pad.push({ t: start + i * 0.18, freq: freq, dur: BAR * 0.9, type: 'sine', gain: 0.05, attack: 0.45 });
+  });
+
+  // Арфа котиков: нисходящее движение
+  const arpDesc = [tones[2] * 2, tones[1] * 2, tones[0] * 2, tones[2], tones[1], tones[0]];
+  arpDesc.forEach((freq, i) => {
+    VARIANTS.harp.push({ t: start + i * (BEAT / 2), freq: freq, dur: 0.32, type: 'sine', gain: 0.055, attack: 0.01 });
+  });
+});
+
+// Письмо: другой рисунок движения (начинает сверху)
+for (let g = 0; g < PROGRESSION.length / 2; g++) {
+  const start = g * 2 * BAR;
+  const tones = CHORDS[PROGRESSION[g * 2]];
+  const softFigureB = [tones[0] * 2, tones[2], tones[1], tones[0], tones[1], tones[2], tones[0] * 2, tones[1]];
+  softFigureB.forEach((freq, i) => {
+    VARIANTS.harpSoft.push({
+      t: start + i * LETTER_STEP,
+      freq: freq,
+      dur: 0.9,
+      type: 'sine',
+      gain: 0.04,
+      attack: 0.04,
+    });
+  });
+}
+
 // Сцена -> активные слои
 const SCENES = {
   chess: ['melody', 'pad', 'bass'],
@@ -234,19 +301,23 @@ function scheduleNote(note, time, destination) {
   osc.onended = () => activeOscillators.delete(osc);
 }
 
-// Планирует один проигрыш всего трека (все слои) от времени start
-function schedulePass(startTime) {
+// Планирует один проигрыш всего трека (все слои) от времени start.
+// useVariant — на чётных проходах часть слоёв берёт альтернативный рисунок.
+function schedulePass(startTime, useVariant) {
   Object.keys(LAYERS).forEach((layer) => {
     const destination = layerGains[layer];
     if (!destination) return;
-    LAYERS[layer].forEach((note) => scheduleNote(note, startTime + note.t, destination));
+    const variant = VARIANTS[layer];
+    const notes = (useVariant && variant && variant.length) ? variant : LAYERS[layer];
+    notes.forEach((note) => scheduleNote(note, startTime + note.t, destination));
   });
 }
 
 // Бесшовно ставит следующий проигрыш заранее (без паузы между итерациями)
 function scheduleNextPass() {
+  passIndex++;
   loopStartTime += LOOP_LEN;
-  schedulePass(loopStartTime);
+  schedulePass(loopStartTime, passIndex % 2 === 1);
   musicLoopTimer = setTimeout(scheduleNextPass, (LOOP_LEN - 1) * 1000);
 }
 
@@ -255,8 +326,9 @@ function startMusicLoop() {
     clearTimeout(musicLoopTimer);
     musicLoopTimer = null;
   }
+  passIndex = 0;
   loopStartTime = audioContext.currentTime + 0.05;
-  schedulePass(loopStartTime);
+  schedulePass(loopStartTime, false);
   musicLoopTimer = setTimeout(scheduleNextPass, (LOOP_LEN - 1) * 1000);
 }
 
