@@ -1479,32 +1479,6 @@ body::before {
   will-change: transform, opacity;
 }
 
-/* ===== 4.2: Адаптивность для узких экранов ===== */
-@media (max-width: 600px) {
-  .cats-layer__greeting {
-    font-size: 1.4rem;
-    padding: 12px;
-  }
-
-  .letter {
-    width: 94%;
-    padding: 16px;
-  }
-
-  .letter__text,
-  .letter__signature {
-    font-size: 1.3rem;
-  }
-
-  .minigame__title {
-    font-size: 1.1rem;
-  }
-
-  .finish-title {
-    font-size: 3rem;
-  }
-}
-
 /* Отключаем анимации для пользователей с prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   *,

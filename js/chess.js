@@ -3,16 +3,6 @@
  * Пользователь ставит мат белыми. Чёрные фигуры не ходят.
  */
 
-// ===== Константы =====
-const PIECES = {
-  K: { name: 'король', sprite: 'piece-wK' },
-  Q: { name: 'ферзь', sprite: 'piece-wQ' },
-  R: { name: 'ладья', sprite: 'piece-wR' },
-  B: { name: 'слон', sprite: 'piece-wB' },
-  N: { name: 'конь', sprite: 'piece-wN' },
-  P: { name: 'пешка', sprite: 'piece-wP' },
-};
-
 // ===== Клетки и фигуры доски создаются один раз, далее только обновляются =====
 let cellElements = []; // [row][col] -> div.cell
 
@@ -157,14 +147,10 @@ const PUZZLES = [
 let currentPuzzleIndex = 0;
 let board = []; // 8×8 массив
 let selectedCell = null; // { row, col } или null
-let capturedWhite = [];
-let capturedBlack = [];
-let solvedCount = 0;
 
 // ===== Инициализация =====
 function init() {
   currentPuzzleIndex = 0;
-  solvedCount = 0;
   loadPuzzle(currentPuzzleIndex);
   renderBoard();
   updateUI();
@@ -191,8 +177,6 @@ function loadPuzzle(index) {
   }
 
   selectedCell = null;
-  capturedWhite = [];
-  capturedBlack = [];
 }
 
 // ===== Отрисовка доски =====
@@ -259,17 +243,6 @@ function makeMove(fromRow, fromCol, toRow, toCol) {
 
   // Сохраняем состояние для отката
   const prevBoard = board.map(row => row.map(cell => (cell ? { ...cell } : null)));
-  const prevCapturedWhite = [...capturedWhite];
-  const prevCapturedBlack = [...capturedBlack];
-
-  // Взятие фигуры
-  if (captured) {
-    if (captured.color === 'w') {
-      capturedWhite.push(captured);
-    } else {
-      capturedBlack.push(captured);
-    }
-  }
 
   // Перемещение фигуры
   board[toRow][toCol] = piece;
@@ -279,8 +252,6 @@ function makeMove(fromRow, fromCol, toRow, toCol) {
   if (isKingInCheck('w')) {
     // Откат
     board = prevBoard;
-    capturedWhite = prevCapturedWhite;
-    capturedBlack = prevCapturedBlack;
     selectedCell = null;
     renderBoard();
     playChessSound('error');
@@ -300,7 +271,6 @@ function makeMove(fromRow, fromCol, toRow, toCol) {
       playCheckmateChime();
     }
     showCosmicPopup('Мат! 🎉 Задача решена!', 2500);
-    solvedCount++;
 
     sceneTimeout(() => {
       currentPuzzleIndex++;
@@ -315,16 +285,12 @@ function makeMove(fromRow, fromCol, toRow, toCol) {
   } else if (isKingInCheck('b')) {
     // Шах, но не мат — откат
     board = prevBoard;
-    capturedWhite = prevCapturedWhite;
-    capturedBlack = prevCapturedBlack;
     renderBoard();
     playChessSound('error');
     showCosmicPopup('Шах, но не мат!', 1800);
   } else {
     // Обычный ход — не мат
     board = prevBoard;
-    capturedWhite = prevCapturedWhite;
-    capturedBlack = prevCapturedBlack;
     renderBoard();
     playChessSound('error');
     showCosmicPopup('Попробуй ещё раз!', 1500);
