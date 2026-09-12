@@ -62,8 +62,9 @@ const LETTER_PROSE = `Дорогая Туточка!
 
 Обнимаю крепко-крепко.`;
 
-function showLetter() {
-  setTheme('letter');
+function showLetter(fromLight, startPoint) {
+  // Из перехода письмо входит сразу; обычный вход — по границе музыкальной фразы
+  setTheme('letter', !!fromLight);
   const layer = document.getElementById('letterLayer');
 
   // Письмо снова на фоне звёздного неба — возвращаем анимацию звёзд
@@ -71,6 +72,7 @@ function showLetter() {
   if (sky) sky.classList.remove('sky--paused');
 
   layer.classList.add('letter-layer--visible');
+  setStarsPaused(true);
 
   // Письмо проявляется поверх неба, а затем полностью его закрывает:
   // после проявления останавливаем звёзды, чтобы не крутились за письмом
@@ -87,6 +89,8 @@ function showLetter() {
     text: LETTER_POEM,
     signature: 'С любовью, Цветочек Буся 🌸',
     prose: false,
+    fromLight: fromLight,
+    startPoint: startPoint,
     onComplete: showOpenSecondButton,
   });
 }
@@ -140,6 +144,14 @@ function renderLetter(opts) {
 
   const letter = document.createElement('div');
   letter.className = 'letter' + (opts.prose ? ' letter--prose' : '');
+  if (opts.fromLight) {
+    letter.classList.add('letter--from-light');
+    // Стартовое смещение — от центра подарка, чтобы письмо родилось из него
+    if (opts.startPoint) {
+      letter.style.setProperty('--letter-sx', (opts.startPoint.x - window.innerWidth / 2) + 'px');
+      letter.style.setProperty('--letter-sy', (opts.startPoint.y - window.innerHeight / 2) + 'px');
+    }
+  }
   letter.innerHTML = `
     <div class="letter__text" id="letterText"></div>
     <div class="letter__signature">${opts.signature}</div>
@@ -151,7 +163,14 @@ function renderLetter(opts) {
 
   requestAnimationFrame(() => letter.classList.add('letter--visible'));
 
-  typewriterEffect(opts.text, 'letterText', opts.onComplete);
+  // Если письмо прилетает из света — печать начинается, когда оно почти встало,
+  // а сам класс входа снимаем, чтобы уход первого письма (.letter--leaving) работал как обычно
+  if (opts.fromLight) {
+    sceneTimeout(() => letter.classList.remove('letter--from-light'), 1200);
+    sceneTimeout(() => typewriterEffect(opts.text, 'letterText', opts.onComplete), 900);
+  } else {
+    typewriterEffect(opts.text, 'letterText', opts.onComplete);
+  }
 }
 
 // Финал: письмо растворяется, остаётся звёздное небо с финальным акцентом
@@ -163,6 +182,7 @@ function endLetterScene() {
   sceneTimeout(() => {
     layer.classList.remove('letter-layer--visible');
     // Финал снова на звёздном небе — возвращаем анимацию звёзд
+    setStarsPaused(false);
     const sky = document.getElementById('sky');
     if (sky) sky.classList.remove('sky--paused');
     // Плавно гасим музыку последней нотой

@@ -165,6 +165,7 @@ function showMinigame() {
   // Небо закрыто слоем мини-игры — останавливаем анимацию звёзд
   const sky = document.getElementById('sky');
   if (sky) sky.classList.add('sky--paused');
+  setStarsPaused(true);
 
   layer.innerHTML = `
     <h2 class="minigame__title">Помоги кошечке добраться до подарка 🐱</h2>
@@ -196,7 +197,10 @@ function showMinigame() {
           </div>
         </div>
         <div class="obstacle-game__goal" id="obstacleGoal">
-          <div class="mg-gift"></div>
+          <div class="mg-gift" id="mgGift">
+            <div class="mg-gift__box"></div>
+            <div class="mg-gift__lid"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -797,45 +801,123 @@ function minigameWin() {
   sceneTimeout(startLetterTransition, 3000);
 }
 
-// Переход к письму — крешендо, короткая вспышка,
-// пауза-интрига на звёздном небе и лишь затем проявление письма
+// Переход к письму: наезд на подарок, крышка открывается, тёплый свет
+// заливает экран — и из этого света прилетает письмо
 function startLetterTransition() {
-  const RISER = 3000;      // крешендо-ризер и низкий удар в кульминации
-  const FLASH_IN = 400;    // вспышка набирает яркость к кульминации
-  const FLASH_HOLD = 300;  // короткий пик белого
-  const FLASH_OUT = 500;   // белое быстро уходит
-  const PAUSE = 1200;      // пауза-интрига перед письмом
-  playLetterTransition(RISER / 1000);
-  // Приглушаем музыку мини-игры сразу — на всё время крешендо
-  duckMusic(RISER / 1000);
+  const game = document.querySelector('.obstacle-game');
+  const title = document.querySelector('.minigame__title');
+  const hint = document.querySelector('.minigame__hint');
+  const finishTitle = document.querySelector('.finish-title');
+  const gift = document.getElementById('mgGift');
 
-  const flashStart = RISER - FLASH_IN;
-  sceneTimeout(() => showWhiteFlash(FLASH_IN, FLASH_HOLD, FLASH_OUT), flashStart);
+  // Звук перехода целиком: подъём → раскрытие → свет → бумага
+  playLetterTransition();
+  // Приглушаем музыку мини-игры на время перехода
+  duckMusic(3.2);
 
-  // Прячем мини-игру под вспышкой — в паузе остаётся звёздное небо
+  // Точка рождения письма — центр подарка (снимаем, пока он на месте)
+  let giftStart = null;
+  if (minigameEls.goal) {
+    const r = minigameEls.goal.getBoundingClientRect();
+    giftStart = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+
+  // 0) Прощание: подписи и «ФИНИШ» гаснут, котик уходит — камера ещё стоит
+  [title, hint, finishTitle].forEach((el) => {
+    if (!el) return;
+    el.style.transition = 'opacity 0.6s ease';
+    el.style.opacity = '0';
+  });
+
+  const cat = minigameEls.cat;
+  if (cat) {
+    cat.classList.remove('obstacle-game__cat--win');
+    cat.classList.add('obstacle-game__cat--exit');
+    sceneTimeout(() => cat.remove(), 1200);
+  }
+
+  // 1) Медленный наезд на подарок и «дыхание» его свечения
   sceneTimeout(() => {
-    cleanupMinigame();
-  }, RISER + FLASH_HOLD);
+    if (gift) gift.classList.add('mg-gift--glow');
+    if (game && giftStart) {
+      const gameRect = game.getBoundingClientRect();
+      game.style.transformOrigin = `${giftStart.x - gameRect.left}px ${giftStart.y - gameRect.top}px`;
+      game.style.transition = 'transform 2s cubic-bezier(0.45, 0, 0.25, 1)';
+      requestAnimationFrame(() => { game.style.transform = 'scale(1.8)'; });
+    }
+  }, 900);
 
-  // Письмо проявляется только после паузы
-  const letterAt = flashStart + FLASH_IN + FLASH_HOLD + FLASH_OUT + PAUSE;
-  sceneTimeout(() => showLetter(), letterAt);
+  // 2) Крышка медленно поднимается — после паузы-предвкушения
+  sceneTimeout(() => {
+    if (gift) gift.classList.add('mg-gift--open');
+  }, 3600);
+
+  // 3) Искры со всего экрана втягиваются в подарок
+  sceneTimeout(() => {
+    if (giftStart) spawnGiftInflow(giftStart.x, giftStart.y);
+  }, 4400);
+
+  // 4) Тёплый свет заливает экран; под ним убирается мини-игра
+  sceneTimeout(() => {
+    if (giftStart) spawnGiftBloom(giftStart.x, giftStart.y);
+  }, 5000);
+  sceneTimeout(() => cleanupMinigame(), 6000);
+
+  // 5) Из света прилетает письмо (когда залив уже погас)
+  sceneTimeout(() => showLetter(true, giftStart), 6800);
 }
 
-// Короткая белая вспышка, после которой остаётся пауза
-function showWhiteFlash(fadeInMs, holdMs, fadeOutMs) {
-  const flash = document.createElement('div');
-  flash.className = 'letter-flash';
-  flash.style.transition = `opacity ${fadeInMs}ms ease`;
-  document.body.appendChild(flash);
-  requestAnimationFrame(() => flash.classList.add('letter-flash--visible'));
+// Тёплый свет, выливающийся из подарка и заливающий экран
+function spawnGiftBloom(x, y) {
+  const bloom = document.createElement('div');
+  bloom.className = 'gift-bloom';
+  bloom.style.left = x + 'px';
+  bloom.style.top = y + 'px';
+  document.body.appendChild(bloom);
+  sceneTimeout(() => bloom.remove(), 3400);
+}
 
-  // Пик белого держим, затем быстро растворяем
-  sceneTimeout(() => {
-    flash.style.transition = `opacity ${fadeOutMs}ms ease`;
-    flash.classList.remove('letter-flash--visible');
-  }, fadeInMs + holdMs);
-  sceneTimeout(() => flash.remove(), fadeInMs + holdMs + fadeOutMs + 300);
+// Золотые искры с краёв экрана втягиваются в подарок
+function spawnGiftInflow(x, y) {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const fragment = document.createDocumentFragment();
+
+  for (let i = 0; i < 48; i++) {
+    const edge = Math.floor(Math.random() * 4);
+    let sx;
+    let sy;
+    if (edge === 0) { sx = Math.random() * w; sy = -20; }
+    else if (edge === 1) { sx = w + 20; sy = Math.random() * h; }
+    else if (edge === 2) { sx = Math.random() * w; sy = h + 20; }
+    else { sx = -20; sy = Math.random() * h; }
+
+    const size = 4 + Math.random() * 6;
+    const spark = document.createElement('div');
+    spark.className = 'sparkle';
+    spark.style.left = sx + 'px';
+    spark.style.top = sy + 'px';
+    spark.style.width = size + 'px';
+    spark.style.height = size + 'px';
+    spark.style.zIndex = '2500'; // поверх нарастающего света, чтобы искры было видно
+
+    const gold = Math.random() < 0.7;
+    spark.style.color = gold ? '#ffd700' : '#fff2c0';
+    spark.style.background = gold ? '#ffd700' : '#fff2c0';
+
+    const duration = 650 + Math.random() * 450;
+    requestAnimationFrame(() => {
+      spark.style.transition =
+        `transform ${duration}ms cubic-bezier(0.5, 0, 0.7, 0.3), opacity ${duration}ms ease`;
+      spark.style.transform = `translate(${x - sx}px, ${y - sy}px) scale(0.2)`;
+      spark.style.opacity = '0';
+    });
+
+    fragment.appendChild(spark);
+    sceneTimeout(() => spark.remove(), duration + 300);
+  }
+
+  document.body.appendChild(fragment);
 }
 
 function resetMinigame() {
@@ -871,8 +953,28 @@ function resetMinigame() {
   const cat = minigameEls.cat;
   if (cat) {
     cat.style.transform = '';
-    cat.classList.remove('mg-cat--jump', 'mg-cat--duck', 'obstacle-game__cat--win', 'mg-cat--fall');
+    cat.style.opacity = '';
+    cat.style.transition = '';
+    cat.classList.remove(
+      'mg-cat--jump', 'mg-cat--duck', 'obstacle-game__cat--win',
+      'obstacle-game__cat--exit', 'mg-cat--fall'
+    );
   }
+
+  // Сбросить состояние перехода к письму (наезд, открытый подарок, погашенные подписи)
+  const game = document.querySelector('.obstacle-game');
+  if (game) {
+    game.style.transform = '';
+    game.style.transformOrigin = '';
+    game.style.transition = '';
+  }
+  const gift = document.getElementById('mgGift');
+  if (gift) gift.classList.remove('mg-gift--open', 'mg-gift--glow');
+  document.querySelectorAll('.minigame__title, .minigame__hint').forEach((el) => {
+    el.style.opacity = '';
+    el.style.transition = '';
+  });
+  document.querySelectorAll('.finish-title, .finish-confetti').forEach((el) => el.remove());
 
   // Пересоздать state — заново строим и сценарий, и геометрию
   minigameState = createMinigameState();
@@ -915,4 +1017,14 @@ function cleanupMinigame() {
   if (layer) {
     layer.classList.remove('minigame-layer--visible');
   }
+  setStarsPaused(false);
+
+  // Сбросить наезд камеры, когда слой уже погас (чтобы не было рывка при повторном показе)
+  sceneTimeout(() => {
+    const game = document.querySelector('.obstacle-game');
+    if (!game) return;
+    game.style.transform = '';
+    game.style.transformOrigin = '';
+    game.style.transition = '';
+  }, 1000);
 }

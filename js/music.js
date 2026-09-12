@@ -1142,44 +1142,40 @@ function playFinishChord() {
   });
 }
 
-// Крешендо-ризер перед письмом + мягкий низкий удар в кульминации.
-// duration — длительность нарастания в секундах (удар звучит в её конце).
-function playLetterTransition(duration) {
+// Переход к письму: тёплый подъём, раскрытие подарка, залив света
+// и шелест бумаги. Биты синхронизированы с startLetterTransition.
+function playLetterTransition() {
   if (!ensureAudio()) return;
 
   const now = audioContext.currentTime + 0.02;
-  if (now < longTransitionUntil) return; // предыдущий длинный ризер ещё звучит
-  const end = now + duration;
-  longTransitionUntil = end + 1.3;
+  if (now < longTransitionUntil) return; // предыдущий длинный переход ещё звучит
+  const OPEN = 3.6;   // крышка поднимается (после паузы-предвкушения)
+  const BLOOM = 5.0;  // тёплый свет заливает экран
+  const LETTER = 6.8; // появляется письмо
+  longTransitionUntil = now + LETTER + 1.5;
 
-  // Шина с автоотключением, чтобы узлы ризера не копились.
-  // Хвост считаем по последнему удару (звучит до duration + 1.2 с) + запас
-  const bus = oneShotBus(1, (duration + 1.7) * 1000, now);
+  const bus = oneShotBus(1, (LETTER + 2.4) * 1000, now);
 
-  // Ризер: пила через раскрывающийся фильтр, нарастает по высоте и громкости
-  const riserGain = audioContext.createGain();
-  riserGain.gain.setValueAtTime(0.0001, now);
-  riserGain.gain.exponentialRampToValueAtTime(0.13, end - 0.1);
-  riserGain.gain.exponentialRampToValueAtTime(0.0001, end + 0.05);
-  riserGain.connect(bus);
+  // 1) Тёплый подъём-пэд: тянется до залива, чтобы не было тихого провала
+  [220.00, 277.18, 329.63].forEach((freq, i) => {
+    tone({ freq: freq, at: now + i * 0.04, dur: BLOOM + 0.4, gain: 0.06, type: 'triangle', glideTo: freq * 2, glideTime: BLOOM, attack: 0.25, destination: bus });
+  });
+  // Тихое нарастающее «дыхание» шума
+  noiseBurst({ at: now, dur: BLOOM, gain: 0.03, attack: 0.5, filter: 'bandpass', freqFrom: 350, freqTo: 1500, q: 0.9, destination: bus });
 
-  const filter = audioContext.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.Q.setValueAtTime(3, now);
-  filter.frequency.setValueAtTime(300, now);
-  filter.frequency.exponentialRampToValueAtTime(4000, end);
-  filter.connect(riserGain);
+  // 2) Колокольчик раскрытия крышки
+  [1046.50, 1318.51, 1567.98].forEach((freq, i) => {
+    tone({ freq: freq, at: now + OPEN + i * 0.07, dur: 0.9, gain: 0.07, type: 'sine', attack: 0.006, destination: bus });
+  });
 
-  const riser = audioContext.createOscillator();
-  riser.type = 'sawtooth';
-  riser.frequency.setValueAtTime(110, now);
-  riser.frequency.exponentialRampToValueAtTime(880, end);
-  riser.connect(filter);
-  riser.start(now);
-  riser.stop(end + 0.1);
+  // 3) Тёплый аккорд на залив света
+  [261.63, 329.63, 392.00, 523.25].forEach((freq, i) => {
+    tone({ freq: freq, at: now + BLOOM, dur: 1.6, gain: 0.05, type: i === 0 ? 'triangle' : 'sine', attack: 0.14, destination: bus });
+  });
 
-  // Мягкий низкий удар в кульминации
-  tone({ freq: 80, at: end, dur: 1.2, gain: 0.22, type: 'sine', glideTo: 45, glideTime: 0.9, attack: 0.05, stopAfter: 0.1, destination: bus });
+  // 4) Шелест бумаги и мягкий колокольчик при появлении письма
+  noiseBurst({ at: now + LETTER, dur: 0.4, gain: 0.05, attack: 0.03, filter: 'highpass', freqFrom: 900, freqTo: 2200, destination: bus });
+  tone({ freq: 880, at: now + LETTER + 0.08, dur: 0.8, gain: 0.06, type: 'sine', glideTo: 1174.66, glideTime: 0.2, attack: 0.03, destination: bus });
 }
 
 // «Крадущийся» переход к котикам — пиццикато-арфа в C-dur и лёгкая дробь

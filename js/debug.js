@@ -138,8 +138,11 @@ function resetAllScenes() {
   document.querySelectorAll(
     '#surpriseDim, .assembly-star, .confetti, .cosmic-popup, ' +
     '.sparkle, .cell-star, .cat-flash, .cat-ring, .heart-burst, ' +
-    '.supernova-flash, .supernova-ring, .letter-flash, .letter-finale'
+    '.supernova-flash, .supernova-ring, .gift-bloom, .letter-finale'
   ).forEach((el) => el.remove());
+
+  // Сброс сцены — звёздный фон снова может анимироваться
+  setStarsPaused(false);
 }
 
 // Показывает звёздное небо, если оно ещё не зажжено (фон для сцен)

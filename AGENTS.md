@@ -34,7 +34,10 @@ are out of scope: mobile/tablet adaptivity is not required.
   `debug.js`) and `--visible` classes on the layers. `startSurprise` ends the
   board: pieces fly in, cells become stars that gather at the board centre and
   then burst outward as a two-armed supernova (`spawnSupernova`), which seeds
-  the starry sky before the cats assemble.
+  the starry sky before the cats assemble. Minigame→letter: the finish gift
+  opens (camera zoom, lid lifts, gold sparks are drawn in) and a warm bloom
+  floods the screen, from which the letter flies in (`startLetterTransition`,
+  `spawnGiftBloom`, `spawnGiftInflow`).
 - Scripts are classic globals, not modules. Feature files call each other's
   functions at runtime (after load), so their order does not matter — but the
   bootstrap calls (`showMainMenu()`, `setupDebugMode()`, `setupMusicAutostart()`)
@@ -74,7 +77,7 @@ are out of scope: mobile/tablet adaptivity is not required.
   One-shots: checkmate chime (`playCheckmateChime`), greeting chime
   (`playGreetingChime`, quotes the cats fanfare), cat click «мур»
   (`playCatMeowSound`), finish fanfare/chord, cats transition riser
-  (`playCatsTransitionSound`, ducks the waltz), letter transition riser
+  (`playCatsTransitionSound`, ducks the waltz), gift-opening letter transition
   (`playLetterTransition`). Music starts on the first user
   gesture, plays indefinitely and has no mute button. The letter is the last
   scene, so no fade-out is needed.

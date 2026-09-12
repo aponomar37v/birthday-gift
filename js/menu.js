@@ -8,6 +8,9 @@ function showMainMenu() {
     playBtn.addEventListener('click', startGame, { once: true });
   }
 
+  // Меню перекрывает звёздный фон body — не анимируем его вхолостую
+  setStarsPaused(true);
+
   // Появление после первой отрисовки (чтобы сработал переход)
   requestAnimationFrame(() => menu.classList.add('menu-layer--visible'));
 }
@@ -15,6 +18,14 @@ function showMainMenu() {
 function hideMainMenu() {
   const menu = document.getElementById('menuLayer');
   if (menu) menu.classList.remove('menu-layer--visible');
+  setStarsPaused(false);
+}
+
+// Звёздный фон body не крутим, когда его закрывает непрозрачный слой
+// (меню/мини-игра/письмо). Класс переключаем из JS, а не через :has(),
+// чтобы не платить за инвалидацию селектора при мутациях DOM в сцене.
+function setStarsPaused(paused) {
+  document.body.classList.toggle('body--stars-paused', !!paused);
 }
 
 // Показываем игровой экран (заголовок задачи и доску) поверх звёздного фона
