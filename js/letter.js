@@ -65,6 +65,11 @@ const LETTER_PROSE = `Дорогая Туточка!
 function showLetter() {
   setTheme('letter');
   const layer = document.getElementById('letterLayer');
+
+  // Письмо снова на фоне звёздного неба — возвращаем анимацию звёзд
+  const sky = document.getElementById('sky');
+  if (sky) sky.classList.remove('sky--paused');
+
   layer.classList.add('letter-layer--visible');
 
   // Создаём floating-декор (переживёт замену первого письма вторым)

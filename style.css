@@ -1592,3 +1592,29 @@ body::before {
   will-change: transform, opacity;
 }
 
+/* ===== Пауза анимаций в неактивных слоях ===== */
+/* Пока слой скрыт, его бесконечные анимации не крутятся вхолостую */
+.cats-layer:not(.cats-layer--visible),
+.cats-layer:not(.cats-layer--visible) *,
+.cats-layer:not(.cats-layer--visible) *::before,
+.cats-layer:not(.cats-layer--visible) *::after,
+.minigame-layer:not(.minigame-layer--visible),
+.minigame-layer:not(.minigame-layer--visible) *,
+.minigame-layer:not(.minigame-layer--visible) *::before,
+.minigame-layer:not(.minigame-layer--visible) *::after,
+.letter-layer:not(.letter-layer--visible),
+.letter-layer:not(.letter-layer--visible) *,
+.letter-layer:not(.letter-layer--visible) *::before,
+.letter-layer:not(.letter-layer--visible) *::after,
+.menu-layer:not(.menu-layer--visible),
+.menu-layer:not(.menu-layer--visible) *,
+.menu-layer:not(.menu-layer--visible) *::before,
+.menu-layer:not(.menu-layer--visible) *::after {
+  animation-play-state: paused !important;
+}
+
+/* Небо закрыто непрозрачным слоем мини-игры — звёзды можно не анимировать */
+.sky--paused .sky__star {
+  animation-play-state: paused !important;
+}
+

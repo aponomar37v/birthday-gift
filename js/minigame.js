@@ -41,6 +41,10 @@ function showMinigame() {
   setTheme('minigame');
   const layer = document.getElementById('minigameLayer');
 
+  // Небо закрыто слоем мини-игры — останавливаем анимацию звёзд
+  const sky = document.getElementById('sky');
+  if (sky) sky.classList.add('sky--paused');
+
   layer.innerHTML = `
     <h2 class="minigame__title">Помоги котику добраться до финиша! 🐱</h2>
     <p class="minigame__hint">↑ — перепрыгнуть низкие препятствия | ↓ — пригнуться от высоких</p>

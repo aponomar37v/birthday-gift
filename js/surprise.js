@@ -257,6 +257,10 @@ function showCatsWithStarAssembly() {
   setTheme('cats');
   const layer = document.getElementById('catsLayer');
 
+  // Котики идут на фоне звёздного неба — анимация звёзд активна
+  const sky = document.getElementById('sky');
+  if (sky) sky.classList.remove('sky--paused');
+
   // Лейаут с контейнером для звёзд сборки
   layer.innerHTML = `
     <div class="cats-stage" id="catsStage">
