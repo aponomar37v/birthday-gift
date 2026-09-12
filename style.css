@@ -1163,7 +1163,7 @@ body::before {
     radial-gradient(1.5px 1.5px at 104px 120px, #fff, transparent),
     radial-gradient(1px 1px at 200px 16px, rgba(255,255,255,0.8), transparent);
   background-repeat: repeat-x;
-  background-size: 260px 100%;
+  background-size: 250px 100%;
   opacity: 0.85;
   pointer-events: none;
   will-change: transform;
@@ -1199,8 +1199,8 @@ body::before {
     radial-gradient(circle 1.5px at 60px 46px, rgba(255, 214, 120, 0.65) 99%, transparent 100%),
     radial-gradient(circle 1.5px at 120px 30px, rgba(150, 200, 255, 0.7) 99%, transparent 100%);
   background-repeat: repeat-x;
-  background-size: 240px 78px, 150px 56px, 300px 96px, 120px 120px, 120px 120px, 120px 120px;
-  background-position: 0 bottom, 70px bottom, 160px bottom, 0 bottom, 0 bottom, 60px bottom;
+  background-size: 250px 78px, 100px 56px, 125px 96px, 100px 120px, 100px 120px, 100px 120px;
+  background-position: 0 bottom, 70px bottom, 160px bottom, 0 bottom, 0 bottom, 50px bottom;
   opacity: 0.9;
   pointer-events: none;
   will-change: transform;
@@ -1228,14 +1228,14 @@ body::before {
 .obstacle-game__ground::after {
   content: '';
   position: absolute;
-  top: 4px;
+  top: 0;
   left: 0;
   width: 200%;
   height: 100%;
   background: repeating-linear-gradient(92deg,
-    transparent 0 22px,
-    rgba(90, 130, 200, 0.18) 22px 24px,
-    transparent 24px 46px
+    transparent 0 12px,
+    rgba(90, 130, 200, 0.18) 12px 13px,
+    transparent 13px 25px
   );
   pointer-events: none;
   will-change: transform;
