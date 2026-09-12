@@ -172,9 +172,9 @@ function renderLetter(opts) {
   // а сам класс входа снимаем, чтобы уход первого письма (.letter--leaving) работал как обычно
   if (opts.fromLight) {
     sceneTimeout(() => letter.classList.remove('letter--from-light'), 1200);
-    sceneTimeout(() => typewriterEffect(opts.text, 'letterText', opts.onComplete, !opts.prose), 900);
+    sceneTimeout(() => typewriterEffect(opts.text, 'letterText', opts.onComplete), 900);
   } else {
-    typewriterEffect(opts.text, 'letterText', opts.onComplete, !opts.prose);
+    typewriterEffect(opts.text, 'letterText', opts.onComplete);
   }
 }
 
@@ -218,20 +218,27 @@ function showLetterFinale() {
 }
 
 // ===== Печатный эффект =====
-// syncToMusic: строки стиха входят на границу такта письма (4/3 с); строка = такт.
-// Пустая строка — только пауза между строфами, символом не печатается.
-// Для прозы синхрон выключен.
-// Множитель скорости печати: 1 — как раньше, 2 — вдвое быстрее
-const LETTER_TYPE_SPEED = 2;
+// Человеческий ритм: лёгкая неравномерность + добор на знаках препинания.
+// От музыки не зависит — строки печатаются в своём темпе.
+const TYPE_CHAR_MS = 75;          // базовая пауза между символами
+const TYPE_JITTER = 0.45;         // ±45 % — чтобы ритм не был машинным
+const TYPE_PUNCT_MS = 220;        // добавочная пауза после знака
+const TYPE_LINE_PAUSE_MS = 260;   // пауза в конце строки
+const TYPE_STANZA_PAUSE_MS = 700; // пауза между строфами (пустая строка)
+const TYPE_PUNCT = new Set(['.', ',', ':', ';', '!', '?', '—', '–', '…']);
 
-function typewriterEffect(text, elementId, onComplete, syncToMusic) {
+// Задержка после только что напечатанного символа
+function typeDelay(ch) {
+  const jitter = 1 - TYPE_JITTER + Math.random() * TYPE_JITTER * 2;
+  return TYPE_CHAR_MS * jitter + (TYPE_PUNCT.has(ch) ? TYPE_PUNCT_MS : 0);
+}
+
+function typewriterEffect(text, elementId, onComplete) {
   const element = document.getElementById(elementId);
   if (!element) return;
 
   // CRLF в исходнике даёт пустые строки как '\r' — чистим, чтобы они не печатались
   const lines = text.replace(/\r/g, '').split('\n');
-  // Длина такта стиха; запасное значение — если музыка ещё не определена
-  const bar = (typeof LETTER_POEM_PHRASE === 'number') ? LETTER_POEM_PHRASE : 4 / 3;
 
   // Каждая строка — отдельный блок, который мягко проявляется
   element.innerHTML = '';
@@ -259,42 +266,27 @@ function typewriterEffect(text, elementId, onComplete, syncToMusic) {
     const lineEl = lineEls[lineIndex];
     const line = lines[lineIndex];
 
-    // Непустая строка стиха входит на границу ближайшего такта
-    if (syncToMusic && charIndex === 0 && line !== '') {
-      const wait = (typeof letterBarDelayMs === 'function') ? letterBarDelayMs(bar) : 0;
-      if (wait > 30) {
-        sceneTimeout(type, wait);
-        return;
-      }
-    }
-
     // Начало строки — мягкое появление
     if (charIndex === 0) {
       requestAnimationFrame(() => lineEl.classList.add('letter__line--visible'));
     }
 
     if (charIndex < line.length) {
+      const ch = line[charIndex];
       // Курсор в конец текущей строки, символ — одним текстовым узлом перед ним.
       // Так содержимое строки не пересоздаётся на каждую букву.
       lineEl.appendChild(cursor);
-      lineEl.insertBefore(document.createTextNode(line[charIndex]), cursor);
+      lineEl.insertBefore(document.createTextNode(ch), cursor);
       // Тихий царапок пера на видимых символах (пробелы молчат)
-      if (line[charIndex] !== ' ') playTypingSound();
+      if (ch !== ' ') playTypingSound();
       charIndex++;
 
-      // В синхроне строка растягивается на такт письма; иначе — 50–80 мс/символ.
-      // LETTER_TYPE_SPEED сокращает обе задержки.
-      const delay = (syncToMusic
-        ? Math.min(400, Math.max(80, bar * 1000 / Math.max(1, line.length)))
-        : 50 + Math.random() * 30) / LETTER_TYPE_SPEED;
-      sceneTimeout(type, delay);
+      sceneTimeout(type, typeDelay(ch));
     } else {
       lineIndex++;
       charIndex = 0;
-      // Пауза перед следующей строкой: отбивка строфы — половина такта письма
-      const pause = (syncToMusic ? (line === '' ? bar * 500 : 0) : (line === '' ? 40 : 120))
-        / LETTER_TYPE_SPEED;
-      sceneTimeout(type, pause);
+      // Пустая строка — пауза между строфами, иначе — небольшая пауза в конце строки
+      sceneTimeout(type, line === '' ? TYPE_STANZA_PAUSE_MS : TYPE_LINE_PAUSE_MS);
     }
   }
 

@@ -938,22 +938,12 @@ function startMainTheme(theme) {
 
 // Ближайшая музыкальная граница (unit — размер фразы в секундах).
 // Нужна, чтобы новая тема входила с начала такта/фразы, а не с середины.
-function timeToNextBoundary(unit, epsilon) {
+function timeToNextBoundary(unit) {
   const now = audioContext.currentTime;
-  const elapsed = now - passStartTime + (epsilon || 0);
+  const elapsed = now - passStartTime;
   let next = Math.ceil(elapsed / unit) * unit;
   if (next >= LOOP_LEN) next = LOOP_LEN; // следующая граница — начало следующего прохода
   return passStartTime + Math.max(next, 0.05);
-}
-
-// Сколько миллисекунд ждать до ближайшей границы такта письма (unit — секунды).
-// Нужно печати стиха: строка начинается на «раз» музыкального такта.
-// Если музыка ещё не запущена — 0, печать идёт без ожидания.
-function letterBarDelayMs(unit) {
-  if (!audioContext || !schedulerTimer) return 0;
-  const step = unit || LETTER_PHRASE;
-  const delay = timeToNextBoundary(step, 0.001) - audioContext.currentTime;
-  return delay > 0.03 ? delay * 1000 : 0;
 }
 
 // Плавно меняет громкость слоя. startAt — аудио-время начала рампы
