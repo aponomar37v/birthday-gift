@@ -33,9 +33,13 @@ const MINI_BEAT = 60 / 120;      // 120 BPM, 0.5 с — мини-игра: бы�
 const MINI_STEP = MINI_BEAT / 2; // восьмая, 0.25 с
 const MINI_BAR = MINI_BEAT * 4;  // такт 4/4, 2 с
 
-const LETTER_BEAT = 60 / 60;          // 60 BPM, 1 с — письмо: нежно и медленно
+const LETTER_BEAT = 60 / 60;          // 60 BPM, 1 с — письмо-проза: нежно и медленно
 const LETTER_STEP = LETTER_BEAT / 2;  // половинная доля, 0.5 с
 const LETTER_PHRASE = LETTER_BEAT * 4; // фраза, 4 с — аккорд меняется раз в 4 с
+
+// Стих: светлый марш-шаг — такт = строка = 4/3 с (180 BPM)
+const LETTER_POEM_BEAT = 60 / 180;             // 180 BPM, ~0.333 с
+const LETTER_POEM_PHRASE = LETTER_POEM_BEAT * 4; // такт, ~1.333 с — строка стиха
 
 const CATS_BEAT = 60 / 105;     // пунктирная четверть, ~0.571 с
 const CATS_BAR = CATS_BEAT * 2; // такт 6/8, ~1.143 с
@@ -75,10 +79,15 @@ const SCENE_CONFIG = {
     phrase: MINI_BAR,
     layers: ['miniDrive', 'miniPulse', 'miniBells'],
   },
-  letter: {
+  letterPoem: {
+    gain: 1.0,
+    phrase: LETTER_POEM_PHRASE,
+    layers: ['letterPoemPad', 'letterPoemStrings', 'letterPoemBell', 'letterPoemClick'],
+  },
+  letterProse: {
     gain: 1.0,
     phrase: LETTER_PHRASE,
-    layers: ['letterPad', 'letterStrings', 'letterHarp', 'letterLead'],
+    layers: ['letterProsePad', 'letterProsePiano'],
   },
 };
 
@@ -249,8 +258,12 @@ const MINI_ROOTS = {
   Am: 110.00, // A2
 };
 
-// --- Письмо: нежная гармония в F-dur (мягкая субдоминанта к C-dur котиков) ---
+// --- Письмо-проза: нежная гармония в F-dur (мягкая субдоминанта к C-dur котиков) ---
 const LETTER_PROGRESSION = ['F', 'Am', 'Bb', 'C', 'Dm', 'Bb', 'C', 'F'];
+
+// --- Письмо-стих: проще и светлее, по аккорду на строку ---
+// Строфа = 4 строки = 4 аккорда; за 32-секундный цикл прогрессия проходит несколько раз
+const LETTER_POEM_PROGRESSION = ['F', 'Dm', 'Bb', 'C', 'F', 'Dm', 'Bb', 'C'];
 
 const CHORDS_LETTER = {
   F:  [174.61, 220.00, 261.63], // F3 A3 C4
@@ -318,15 +331,17 @@ const LAYERS = {
   miniPulse: [],
   miniBells: [],
 
-  // Письмо
-  letterPad: [],
-  letterStrings: [],
-  letterHarp: [],
-  letterLead: [],
+  // Письмо: стих — светлый марш-шаг, проза — фортепиано с падом
+  letterPoemPad: [],
+  letterPoemStrings: [],
+  letterPoemBell: [],
+  letterPoemClick: [],
+  letterProsePad: [],
+  letterProsePiano: [],
 };
 
 // Вторые (вариативные) рисунки на чётный проход. Ключа нет — слой звучит как в LAYERS.
-const VARIANTS = { catsHarp: [], miniBells: [], letterHarp: [] };
+const VARIANTS = { catsHarp: [], miniBells: [], letterPoemBell: [], letterProsePiano: [] };
 
 // Шахматы: пэд и бас по гармонии вальса
 function buildChessLayers() {
@@ -392,41 +407,66 @@ function buildMinigameLayers() {
   });
 }
 
-// Письмо: мягкие волны 60 BPM в F-dur, аккорд меняется раз в 4 с
-function buildLetterLayers() {
-  LETTER_PROGRESSION.forEach((chord, g) => {
-    const start = g * LETTER_PHRASE;
-    const tones = CHORDS_LETTER[chord];
+// Письмо-стих: светлый марш-шаг, 180 BPM, такт = строка (4 стопы) = 4/3 с.
+// Такт = 4 доли; челеста играет мотив-круг, деревянный клик — на «раз» и «три».
+function buildLetterPoemLayers() {
+  const bars = Math.round(LOOP_LEN / LETTER_POEM_PHRASE); // 24 такта по 4/3 с
+  for (let bar = 0; bar < bars; bar++) {
+    const start = bar * LETTER_POEM_PHRASE;
+    const tones = CHORDS_LETTER[LETTER_POEM_PROGRESSION[bar % LETTER_POEM_PROGRESSION.length]];
 
+    // Тёплый пад и мягкие струнные на всю строку
     tones.forEach((freq) => {
-      LAYERS.letterPad.push({ t: start, freq: freq, dur: LETTER_PHRASE * 0.98, type: 'sine', gain: 0.05, attack: 1.4 });
-      LAYERS.letterStrings.push({ t: start, freq: freq, dur: LETTER_PHRASE * 0.98, type: 'triangle', gain: 0.042, attack: 1.8 });
+      LAYERS.letterPoemPad.push({ t: start, freq: freq, dur: LETTER_POEM_PHRASE * 0.98, type: 'sine', gain: 0.045, attack: 0.33 });
+      LAYERS.letterPoemStrings.push({ t: start, freq: freq, dur: LETTER_POEM_PHRASE * 0.98, type: 'triangle', gain: 0.03, attack: 0.45 });
     });
 
-    // Нежная арфа: живой рисунок восьмыми (8 нот за 4 с)
-    const softFigure = [
-      tones[0], tones[1], tones[2], tones[0] * 2,
-      tones[2], tones[1], tones[0], tones[2],
-    ];
-    softFigure.forEach((freq, i) => {
-      LAYERS.letterHarp.push({
-        t: start + i * LETTER_STEP,
-        freq: freq,
-        dur: 0.9,
-        type: 'sine',
-        gain: 0.04,
-        attack: 0.04,
+    // Челеста: мотив-круг — 4 ноты, по ноте на стопу (долю)
+    const circle = [tones[2], tones[1], tones[0] * 2, tones[1]];
+    circle.forEach((freq, beat) => {
+      LAYERS.letterPoemBell.push({ t: start + beat * LETTER_POEM_BEAT, freq: freq, dur: 0.35, type: 'sine', gain: 0.05, attack: 0.005 });
+    });
+
+    // Деревянный клик только на «раз» и «три» — ровный марш без частого стука
+    [0, 2].forEach((beat) => {
+      LAYERS.letterPoemClick.push({
+        t: start + beat * LETTER_POEM_BEAT,
+        noise: true,
+        dur: 0.025,
+        gain: beat === 0 ? 0.36 : 0.28,
+        attack: 0.001,
+        filter: 'bandpass',
+        freqStatic: beat === 0 ? 1500 : 1900,
+        q: 1.4,
       });
     });
+  }
+}
 
-    // Тихая ведущая линия: две длинные ноты за 4 с
-    LAYERS.letterLead.push({ t: start, freq: tones[2], dur: 1.9, type: 'sine', gain: 0.035, attack: 0.8 });
-    LAYERS.letterLead.push({ t: start + 2 * LETTER_BEAT, freq: tones[1] * 2, dur: 1.9, type: 'sine', gain: 0.035, attack: 0.8 });
+// Письмо-проза: тёплый пад и мягкое фортепианное арпеджио, 60 BPM, аккорд раз в 4 с
+function buildLetterProseLayers() {
+  LETTER_PROGRESSION.forEach((chord, phrase) => {
+    const start = phrase * LETTER_PHRASE;
+    const tones = CHORDS_LETTER[chord];
+
+    // Тёплый пад на всю фразу
+    tones.forEach((freq) => {
+      LAYERS.letterProsePad.push({ t: start, freq: freq, dur: LETTER_PHRASE * 0.98, type: 'sine', gain: 0.05, attack: 1.4 });
+    });
+
+    // Фортепиано: мягкий рисунок восьмыми (8 нот за 4 с)
+    const softFigure = [
+      tones[0], tones[1], tones[2], tones[1],
+      tones[2], tones[0] * 2, tones[1], tones[0],
+    ];
+    softFigure.forEach((freq, i) => {
+      LAYERS.letterProsePiano.push({ t: start + i * LETTER_STEP, freq: freq, dur: 0.9, type: 'triangle', gain: 0.032, attack: 0.02 });
+    });
   });
 }
 
 // Вторые рисунки слоёв на чётный проход: арфа котиков, колокольчики мини-игры,
-// арфа письма (начинает сверху)
+// челеста стиха (обратный круг), фортепиано прозы (сверху)
 function buildVariantLayers() {
   // Котики: арфа идёт зеркально базовому направлению
   CATS_PROGRESSION.forEach((chord, bar) => {
@@ -460,20 +500,24 @@ function buildVariantLayers() {
     });
   });
 
-  // Письмо: арфа начинает сверху
-  LETTER_PROGRESSION.forEach((chord, g) => {
-    const start = g * LETTER_PHRASE;
+  // Письмо-стих: круг челесты идёт в обратную сторону
+  const poemBars = Math.round(LOOP_LEN / LETTER_POEM_PHRASE);
+  for (let bar = 0; bar < poemBars; bar++) {
+    const start = bar * LETTER_POEM_PHRASE;
+    const tones = CHORDS_LETTER[LETTER_POEM_PROGRESSION[bar % LETTER_POEM_PROGRESSION.length]];
+    const circleB = [tones[1], tones[2], tones[1], tones[0] * 2];
+    circleB.forEach((freq, beat) => {
+      VARIANTS.letterPoemBell.push({ t: start + beat * LETTER_POEM_BEAT, freq: freq, dur: 0.35, type: 'sine', gain: 0.05, attack: 0.005 });
+    });
+  }
+
+  // Письмо-проза: арпеджио начинается сверху
+  LETTER_PROGRESSION.forEach((chord, phrase) => {
+    const start = phrase * LETTER_PHRASE;
     const tones = CHORDS_LETTER[chord];
-    const softFigureB = [tones[0] * 2, tones[2], tones[1], tones[0], tones[1], tones[2], tones[0] * 2, tones[1]];
+    const softFigureB = [tones[2], tones[1], tones[0], tones[1], tones[0] * 2, tones[2], tones[1], tones[0]];
     softFigureB.forEach((freq, i) => {
-      VARIANTS.letterHarp.push({
-        t: start + i * LETTER_STEP,
-        freq: freq,
-        dur: 0.9,
-        type: 'sine',
-        gain: 0.04,
-        attack: 0.04,
-      });
+      VARIANTS.letterProsePiano.push({ t: start + i * LETTER_STEP, freq: freq, dur: 0.9, type: 'triangle', gain: 0.032, attack: 0.02 });
     });
   });
 }
@@ -565,7 +609,8 @@ function buildCatsLayers() {
 
 buildChessLayers();
 buildMinigameLayers();
-buildLetterLayers();
+buildLetterPoemLayers();
+buildLetterProseLayers();
 buildVariantLayers();
 buildCatsLayers();
 
@@ -668,8 +713,21 @@ function oneShotBus(gain, releaseMs, at) {
 // Движок
 // ============================================================
 
-// Планирует одну ноту на шине слоя
+// Планирует одно событие слоя: ноту или деревянный клик (шумовой всплеск)
 function scheduleNote(note, time, destination) {
+  if (note.noise) {
+    noiseBurst({
+      at: time,
+      dur: note.dur != null ? note.dur : 0.05,
+      gain: note.gain != null ? note.gain : 0.4,
+      attack: note.attack != null ? note.attack : 0.001,
+      filter: note.filter || 'bandpass',
+      freqStatic: note.freqStatic != null ? note.freqStatic : 1800,
+      q: note.q != null ? note.q : 1.2,
+      destination: destination,
+    });
+    return;
+  }
   if (!note.freq) return;
 
   tone({
@@ -880,6 +938,20 @@ function timeToNextBoundary(unit) {
   let next = Math.ceil(elapsed / unit) * unit;
   if (next >= LOOP_LEN) next = LOOP_LEN; // следующая граница — начало следующего прохода
   return passStartTime + Math.max(next, 0.05);
+}
+
+// Сколько миллисекунд ждать до ближайшей границы такта письма (unit — секунды).
+// Нужно печати стиха: строка начинается на «раз» музыкального такта.
+// Если музыка ещё не запущена — 0, печать идёт без ожидания.
+function letterBarDelayMs(unit) {
+  if (!audioContext || !schedulerTimer) return 0;
+  const step = unit || LETTER_PHRASE;
+  const now = audioContext.currentTime;
+  const elapsed = now - passStartTime;
+  let next = Math.ceil((elapsed + 0.001) / step) * step;
+  if (next >= LOOP_LEN) next = LOOP_LEN;
+  const delay = passStartTime + next - now;
+  return delay > 0.03 ? delay * 1000 : 0;
 }
 
 // Плавно меняет громкость слоя. startAt — аудио-время начала рампы

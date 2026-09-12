@@ -36,35 +36,37 @@ function createFloatingDecor() {
 }
 
 // Тексты писем: первое — стих, второе — проза.
-// Заглушки, чтобы посмотреть поток; реальные тексты вставим позже.
 const LETTER_POEM = `Дорогая Туточка 💖
 
-Сегодня день особенный —
-сияет небосвод,
-и звёзды хоровод ведут,
-и радость настаёт.
+Ты упряма, но нежна,
+глаз то серый, то зелёный.
+Вся ты — шалость, ты нужна,
+каждый раз я вдохновлённый.
 
-Пусть счастье будет рядышком
-и греет каждый час,
-а этот маленький подарок
-напомнит мне о нас.
+Ты прижмёшься ко мне рядом,
+за окном густая ночь.
+Ты посмотришь тёплым взглядом —
+и печали тают прочь.
 
-Ты — свет в моём окошке,
-улыбка и тепло,
-и в этот день рождения
-пусть будет лишь светло!`;
+Ночью, глаз сомкнуть пора,
+ты не хочешь спать ничуть.
+Мы болтаем до утра —
+стрелки радостно бегут.`;
 
 const LETTER_PROSE = `Дорогая Туточка!
 
-Мне захотелось сказать тебе самое главное словами, а не стихами. Спасибо, что ты есть: за твой смех, за тепло, за то, что рядом с тобой любой обычный день становится маленьким праздником.
+Этот подарок я собирал по вечерам, по маленьким кусочкам, — и в каждый вложил время, что провёл с мыслью о тебе. Здесь всё сделано руками, и каждая сцена — ради тебя.
 
-Этот космический подарок сделан специально для тебя. Пусть он всегда напоминает, что ты очень любима — и не только сегодня.
+Всё это — только повод. Главное — ты: как тянешься, щиплешься, улыбаешься. Рядом с тобой скучное становится живым, а обычный день — маленьким праздником.
 
+Я не всегда умею сказать такое вслух, но ты — мой самый любимый человек. И я хочу, чтобы ты знала это каждый день.
+
+Ты — моя звёздочка с неба.
 Обнимаю крепко-крепко.`;
 
 function showLetter(fromLight, startPoint) {
   // Из перехода письмо входит сразу; обычный вход — по границе музыкальной фразы
-  setTheme('letter', !!fromLight);
+  setTheme('letterPoem', !!fromLight);
   const layer = document.getElementById('letterLayer');
 
   // Письмо снова на фоне звёздного неба — возвращаем анимацию звёзд
@@ -113,6 +115,9 @@ function openSecondLetter() {
   const layer = document.getElementById('letterLayer');
   const current = layer ? layer.querySelector('.letter') : null;
   if (!layer || !current) return;
+
+  // Второе письмо — своя подтема: глубже и теплее
+  setTheme('letterProse');
 
   // Звук раскрываемого конверта
   playEnvelopeSound();
@@ -167,9 +172,9 @@ function renderLetter(opts) {
   // а сам класс входа снимаем, чтобы уход первого письма (.letter--leaving) работал как обычно
   if (opts.fromLight) {
     sceneTimeout(() => letter.classList.remove('letter--from-light'), 1200);
-    sceneTimeout(() => typewriterEffect(opts.text, 'letterText', opts.onComplete), 900);
+    sceneTimeout(() => typewriterEffect(opts.text, 'letterText', opts.onComplete, !opts.prose), 900);
   } else {
-    typewriterEffect(opts.text, 'letterText', opts.onComplete);
+    typewriterEffect(opts.text, 'letterText', opts.onComplete, !opts.prose);
   }
 }
 
@@ -213,11 +218,15 @@ function showLetterFinale() {
 }
 
 // ===== Печатный эффект =====
-function typewriterEffect(text, elementId, onComplete) {
+// syncToMusic: строки стиха входят на границу такта письма (4/3 с) и печатаются
+// на всю его длину; пустая отбивка строфы — полтакта. Для прозы синхрон выключен.
+function typewriterEffect(text, elementId, onComplete, syncToMusic) {
   const element = document.getElementById(elementId);
   if (!element) return;
 
   const lines = text.split('\n');
+  // Длина такта стиха; запасное значение — если музыка ещё не определена
+  const bar = (typeof LETTER_POEM_PHRASE === 'number') ? LETTER_POEM_PHRASE : 4 / 3;
 
   // Каждая строка — отдельный блок, который мягко проявляется
   element.innerHTML = '';
@@ -234,6 +243,7 @@ function typewriterEffect(text, elementId, onComplete) {
 
   let lineIndex = 0;
   let charIndex = 0;
+  let barAligned = false; // первая строка — на «раз», дальше выравниваем по полтакта
 
   function type() {
     if (lineIndex >= lines.length) {
@@ -244,6 +254,17 @@ function typewriterEffect(text, elementId, onComplete) {
 
     const lineEl = lineEls[lineIndex];
     const line = lines[lineIndex];
+
+    // Строка стиха входит на границу такта (первая — на «раз», дальше по полтакта)
+    if (syncToMusic && charIndex === 0 && line !== '') {
+      const unit = barAligned ? bar / 2 : bar;
+      const wait = (typeof letterBarDelayMs === 'function') ? letterBarDelayMs(unit) : 0;
+      if (wait > 30) {
+        sceneTimeout(type, wait);
+        return;
+      }
+      barAligned = true;
+    }
 
     // Начало строки — мягкое появление
     if (charIndex === 0) {
@@ -259,14 +280,17 @@ function typewriterEffect(text, elementId, onComplete) {
       if (line[charIndex] !== ' ') playTypingSound();
       charIndex++;
 
-      // 50–80 мс/символ
-      const delay = 50 + Math.random() * 30;
+      // В синхроне строка растягивается на такт письма; иначе — 50–80 мс/символ
+      const delay = syncToMusic
+        ? Math.min(400, Math.max(80, bar * 1000 / Math.max(1, line.length)))
+        : 50 + Math.random() * 30;
       sceneTimeout(type, delay);
     } else {
       lineIndex++;
       charIndex = 0;
-      // Небольшая пауза перед следующей строкой
-      sceneTimeout(type, line === '' ? 40 : 120);
+      // Пауза перед следующей строкой: отбивка строфы — полтакта письма
+      const pause = syncToMusic ? (line === '' ? bar * 500 : 0) : (line === '' ? 40 : 120);
+      sceneTimeout(type, pause);
     }
   }
 

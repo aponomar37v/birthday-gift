@@ -24,7 +24,6 @@ are out of scope: mobile/tablet adaptivity is not required.
   - `menu.js` — main menu («Космошахматы») (`showMainMenu`, `startGame`)
   - `debug.js` — `dev` debug mode
   - `main.js` — bootstrap; **must be loaded last**
-- `TODO.md` — task backlog (see "Working with TODO").
 - `.gitignore` — the project is a git repo.
 
 ## How the app is wired (non-obvious)
@@ -58,10 +57,13 @@ are out of scope: mobile/tablet adaptivity is not required.
 - Music is synthesized with the Web Audio API: one seamless 32s loop
   (`LOOP_LEN`) whose layers fade in and out per scene (`SCENE_CONFIG`); there are
   no audio files. Layer names follow `<scene><Role>` (`chessMelody`, `catsHarp`,
-  `miniDrive`, `letterPad`), and each scene has its own harmony and tempo inside
+  `miniDrive`, `letterPoemPad`), and each scene has its own harmony and tempo inside
   the same loop (chess 90 BPM 3/4 in A minor; cats 6/8 105 BPM in C major — a
   heroic, epic theme built on bells/harp, organ/choir, timpani and brass;
-  minigame 120 BPM in E minor; letter 60 BPM in F major). Before the game
+  minigame 120 BPM in E minor; the letter has two F-major sub-themes —
+  `letterPoem` (bright 180 BPM march-step: pad/strings, a celesta 4-stop motif, a
+  wooden click on beats 1 and 3; one poem line = one 4/3 s bar) and `letterProse`
+  (60 BPM warm piano + pad, free timing; switched on in `openSecondLetter`)). Before the game
   starts, a separate short menu piece (12 s, `MENU_LOOP_LEN`, warm F-major
   pad + harp on `menuGain`) loops; `startMainTheme(theme)` fades it out and
   starts the main loop at bar 8 (`INITIAL_PASS_OFFSET`) so the chess theme
@@ -72,7 +74,7 @@ are out of scope: mobile/tablet adaptivity is not required.
   (`createMasterChain`) has a limiter; `MUSIC_MASTER_GAIN`/`SFX_BUS_GAIN` set the
   music master and one-shot bus levels, and one-shots are built on shared helpers
   (`tone`, `noiseBurst`, `oneShotBus`). Theme changes are aligned to the next
-  phrase of the scene's own meter (cats — 4 bars, letter — 4s); `setTheme(name,
+  phrase of the scene's own meter (cats — 4 bars, letterPoem — 4/3 s, letterProse — 4 s); `setTheme(name,
   immediate)` enters right away (used when the minigame starts).
   One-shots: checkmate chime (`playCheckmateChime`), greeting chime
   (`playGreetingChime`, quotes the cats fanfare), cat click «мур»
@@ -81,24 +83,6 @@ are out of scope: mobile/tablet adaptivity is not required.
   (`playLetterTransition`). Music starts on the first user
   gesture, plays indefinitely and has no mute button. The letter is the last
   scene, so no fade-out is needed.
-
-## Working with TODO.md
-`TODO.md` holds tasks only; architecture and conventions live here, history in git.
-- Sections are features/scenes: `## Шахматы` (SHAH), `## Котики` (KOT),
-  `## Мини-игра` (MINI), `## Письмо` (PISMO), `## Музыка` (MUZ), `## Прочее` (OBSH).
-- Put a task in the section of the feature/scene it improves, not the file it
-  touches. `## Музыка` (MUZ) is only for the music engine itself; a minigame
-  sound goes under `## Мини-игра`, a letter sound under `## Письмо`.
-- Item format: `- 🟡 SHAH-1 Short title — what and where (file/function)`.
-- Priorities: 🔴 high · 🟡 medium · 🟢 low · 🐛 bug.
-- There are no "done" or "ideas" sections and no status fields: a resolved item
-  is deleted (git keeps history), and a new idea is written as a task right away.
-- IDs are per section: use the next number after the highest ID currently in the
-  section (start at 1 when it is empty).
-- Update `TODO.md` in the same change as the code, but only for pending work:
-  delete items the change resolves and add unfinished tasks the change reveals.
-  Never add an entry describing work already done in that same change.
-- Clarify unclear tasks with the user instead of guessing.
 
 ## Conventions / gotchas
 - All user-facing text and code comments are Russian. Keep new strings Russian.
