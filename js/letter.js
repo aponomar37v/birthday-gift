@@ -218,13 +218,18 @@ function showLetterFinale() {
 }
 
 // ===== Печатный эффект =====
-// syncToMusic: строки стиха входят на границу такта письма (4/3 с) и печатаются
-// на всю его длину; пустая отбивка строфы — полтакта. Для прозы синхрон выключен.
+// syncToMusic: строки стиха входят на границу такта письма (4/3 с); строка = такт.
+// Пустая строка — только пауза между строфами, символом не печатается.
+// Для прозы синхрон выключен.
+// Множитель скорости печати: 1 — как раньше, 2 — вдвое быстрее
+const LETTER_TYPE_SPEED = 2;
+
 function typewriterEffect(text, elementId, onComplete, syncToMusic) {
   const element = document.getElementById(elementId);
   if (!element) return;
 
-  const lines = text.split('\n');
+  // CRLF в исходнике даёт пустые строки как '\r' — чистим, чтобы они не печатались
+  const lines = text.replace(/\r/g, '').split('\n');
   // Длина такта стиха; запасное значение — если музыка ещё не определена
   const bar = (typeof LETTER_POEM_PHRASE === 'number') ? LETTER_POEM_PHRASE : 4 / 3;
 
@@ -243,7 +248,6 @@ function typewriterEffect(text, elementId, onComplete, syncToMusic) {
 
   let lineIndex = 0;
   let charIndex = 0;
-  let barAligned = false; // первая строка — на «раз», дальше выравниваем по полтакта
 
   function type() {
     if (lineIndex >= lines.length) {
@@ -255,15 +259,13 @@ function typewriterEffect(text, elementId, onComplete, syncToMusic) {
     const lineEl = lineEls[lineIndex];
     const line = lines[lineIndex];
 
-    // Строка стиха входит на границу такта (первая — на «раз», дальше по полтакта)
+    // Непустая строка стиха входит на границу ближайшего такта
     if (syncToMusic && charIndex === 0 && line !== '') {
-      const unit = barAligned ? bar / 2 : bar;
-      const wait = (typeof letterBarDelayMs === 'function') ? letterBarDelayMs(unit) : 0;
+      const wait = (typeof letterBarDelayMs === 'function') ? letterBarDelayMs(bar) : 0;
       if (wait > 30) {
         sceneTimeout(type, wait);
         return;
       }
-      barAligned = true;
     }
 
     // Начало строки — мягкое появление
@@ -280,16 +282,18 @@ function typewriterEffect(text, elementId, onComplete, syncToMusic) {
       if (line[charIndex] !== ' ') playTypingSound();
       charIndex++;
 
-      // В синхроне строка растягивается на такт письма; иначе — 50–80 мс/символ
-      const delay = syncToMusic
+      // В синхроне строка растягивается на такт письма; иначе — 50–80 мс/символ.
+      // LETTER_TYPE_SPEED сокращает обе задержки.
+      const delay = (syncToMusic
         ? Math.min(400, Math.max(80, bar * 1000 / Math.max(1, line.length)))
-        : 50 + Math.random() * 30;
+        : 50 + Math.random() * 30) / LETTER_TYPE_SPEED;
       sceneTimeout(type, delay);
     } else {
       lineIndex++;
       charIndex = 0;
-      // Пауза перед следующей строкой: отбивка строфы — полтакта письма
-      const pause = syncToMusic ? (line === '' ? bar * 500 : 0) : (line === '' ? 40 : 120);
+      // Пауза перед следующей строкой: отбивка строфы — половина такта письма
+      const pause = (syncToMusic ? (line === '' ? bar * 500 : 0) : (line === '' ? 40 : 120))
+        / LETTER_TYPE_SPEED;
       sceneTimeout(type, pause);
     }
   }
