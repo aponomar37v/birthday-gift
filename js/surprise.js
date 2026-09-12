@@ -264,7 +264,7 @@ function showCatsWithStarAssembly() {
   // Лейаут с контейнером для звёзд сборки
   layer.innerHTML = `
     <div class="cats-stage" id="catsStage">
-      <h1 class="cats-layer__greeting"><span class="cats-layer__greeting-shimmer">С Днём Рождения, Катерина!</span> 🎂</h1>
+      <h1 class="cats-layer__greeting"><span class="cats-layer__greeting-shimmer">С Днем Рождения, Катюшенька!</span> 🎂</h1>
       <div class="cats-row" id="catsRow"></div>
       <button class="btn-more" id="btnMore">
         <span class="btn-more__icon">🐱</span>
