@@ -281,16 +281,7 @@ function makeMove(fromRow, fromCol, toRow, toCol) {
     }
     showCosmicPopup('Мат! 🎉 Задача решена!', 2500);
 
-    sceneTimeout(() => {
-      currentPuzzleIndex++;
-      if (currentPuzzleIndex < PUZZLES.length) {
-        loadPuzzle(currentPuzzleIndex);
-        renderBoard();
-        updateUI();
-      } else {
-        startSurprise();
-      }
-    }, 1500);
+    advanceAfterCheckmate();
   } else if (isKingInCheck('b')) {
     // Шах, но не мат — откат
     rollbackMove(prevBoard);
@@ -300,6 +291,36 @@ function makeMove(fromRow, fromCol, toRow, toCol) {
     rollbackMove(prevBoard);
     showCosmicPopup('Попробуй ещё раз!', 1500);
   }
+}
+
+// SHAH-1: плавная смена задачи — попап гаснет, доска растворяется и проявляется
+function advanceAfterCheckmate() {
+  const isLast = currentPuzzleIndex >= PUZZLES.length - 1;
+  const boardElement = document.getElementById('board');
+
+  // Даём прочитать «Мат!», затем гасим попап и меняем сцену
+  sceneTimeout(() => {
+    const popup = document.querySelector('.cosmic-popup');
+    if (popup) popup.classList.remove('cosmic-popup--visible');
+
+    if (isLast) {
+      startSurprise();
+      return;
+    }
+
+    // Доска гаснет, внутри паузы подменяем задачу, затем проявляется
+    if (boardElement) {
+      boardElement.style.transition = 'opacity 0.4s ease';
+      boardElement.style.opacity = '0';
+    }
+    sceneTimeout(() => {
+      currentPuzzleIndex++;
+      loadPuzzle(currentPuzzleIndex);
+      renderBoard();
+      updateUI();
+      if (boardElement) boardElement.style.opacity = '1';
+    }, 450);
+  }, 900);
 }
 
 // ===== Анимация успеха — золотое свечение доски =====
