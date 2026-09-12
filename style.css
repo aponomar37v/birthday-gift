@@ -2144,6 +2144,15 @@ body::before {
   z-index: 1006;
 }
 
+/* Первое письмо: колонка стиха центрёна, все строки — по одной левой границе */
+.letter:not(.letter--prose) .letter__sheet {
+  font-size: var(--letter-fs); /* чтобы em считались от размера письма */
+  width: fit-content;          /* ширина = самая длинная строка, переносов не будет */
+  min-width: 16em;             /* стабильная ширина с начала печати — без подрагивания */
+  max-width: 100%;
+  margin-inline: auto;         /* центрирование колонки */
+}
+
 .letter__text {
   font-family: var(--font-handwritten);
   font-size: var(--letter-fs);

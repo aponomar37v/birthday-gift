@@ -161,8 +161,10 @@ function renderLetter(opts) {
     }
   }
   letter.innerHTML = `
-    <div class="letter__text" id="letterText"></div>
-    <div class="letter__signature">${opts.signature}</div>
+    <div class="letter__sheet">
+      <div class="letter__text" id="letterText"></div>
+      <div class="letter__signature">${opts.signature}</div>
+    </div>
   `;
 
   const old = layer.querySelector('.letter');
