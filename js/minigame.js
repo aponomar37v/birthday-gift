@@ -29,6 +29,8 @@ function createMinigameState() {
     goalX: 105,           // позиция финиша по X (%)
     catY: 0,              // текущее смещение по Y (прыжок)
     catScaleY: 1,         // текущий масштаб по Y (присед)
+    lastCatY: null,       // последнее записанное в DOM смещение
+    lastCatScaleY: null,  // последний записанный в DOM масштаб
     catAction: null,      // 'jump' | 'duck' | null
     catActionElapsed: 0,  // время текущего действия (мс)
     trackRect: null,      // измеренная геометрия трека
@@ -247,20 +249,13 @@ function renderCat() {
   const cat = minigameEls.cat;
   if (!cat) return;
   const state = minigameState;
-  cat.style.transform = `translateY(${state.catY}px) scaleY(${state.catScaleY})`;
-}
 
-function shrinkRect(rect, factor) {
-  const width = (rect.right - rect.left) * factor;
-  const height = (rect.bottom - rect.top) * factor;
-  const cx = (rect.left + rect.right) / 2;
-  const cy = (rect.top + rect.bottom) / 2;
-  return {
-    left: cx - width / 2,
-    right: cx + width / 2,
-    top: cy - height / 2,
-    bottom: cy + height / 2,
-  };
+  // Не трогаем DOM, если поза не изменилась
+  if (state.catY === state.lastCatY && state.catScaleY === state.lastCatScaleY) return;
+
+  state.lastCatY = state.catY;
+  state.lastCatScaleY = state.catScaleY;
+  cat.style.transform = `translateY(${state.catY}px) scaleY(${state.catScaleY})`;
 }
 
 // Геометрию сцены измеряем один раз, а не каждый кадр
@@ -313,51 +308,42 @@ function checkCollisions() {
   const state = minigameState;
   if (!state) return;
 
-  ensureMinigameGeometry();
   const track = state.trackRect;
   const base = state.catBase;
   if (!track || !base) return;
 
-  // Прямоугольник котика с учётом прыжка (catY) и приседа (catScaleY)
+  // Прямоугольник котика с учётом прыжка/приседа — считаем скалярами, без объектов
   const scaledHeight = base.height * state.catScaleY;
-  const centerY = base.top + base.height / 2 + state.catY;
-  const catRect = shrinkRect({
-    left: base.left,
-    right: base.left + base.width,
-    top: centerY - scaledHeight / 2,
-    bottom: centerY + scaledHeight / 2,
-  }, 0.6);
+  const catCX = base.left + base.width / 2;
+  const catCY = base.top + base.height / 2 + state.catY;
+  const catHalfW = base.width * 0.3;   // shrink 0.6 → половина
+  const catHalfH = scaledHeight * 0.3;
+  const catLeft = catCX - catHalfW;
+  const catRight = catCX + catHalfW;
+  const catTop = catCY - catHalfH;
+  const catBottom = catCY + catHalfH;
 
-  for (const obs of state.obstacles) {
-    const obsLeft = track.left + (obs.x / 100) * track.width;
-    const obsBottom = track.bottom - obs.bottomPx;
-    const obsRect = shrinkRect({
-      left: obsLeft,
-      right: obsLeft + obs.width,
-      top: obsBottom - obs.height,
-      bottom: obsBottom,
-    }, 0.65);
+  for (let i = 0; i < state.obstacles.length; i++) {
+    const obs = state.obstacles[i];
+    const obsCX = track.left + (obs.x / 100) * track.width + obs.width / 2;
+    const obsCY = track.bottom - obs.bottomPx - obs.height / 2;
+    const obsHalfW = obs.width * 0.325;  // shrink 0.65 → половина
+    const obsHalfH = obs.height * 0.325;
 
     // Горизонтальное пересечение
-    const overlapX = catRect.right > obsRect.left && catRect.left < obsRect.right;
-    if (!overlapX) continue;
+    if (catRight <= obsCX - obsHalfW || catLeft >= obsCX + obsHalfW) continue;
 
     if (obs.type === 'air') {
       // Воздушное препятствие проходится только приседом:
       // прыжок над ним не засчитывается и не спасает
-      if (state.catScaleY < 0.7) {
-        continue; // Пригнулся
-      }
+      if (state.catScaleY < 0.7) continue; // Пригнулся
       gameOver();
       return;
     }
 
     // Наземное препятствие: нужно именно перепрыгнуть
-    const overlapY = catRect.bottom > obsRect.top && catRect.top < obsRect.bottom;
-    if (!overlapY) continue; // Уже пролетел выше препятствия
-    if (state.catY < -30) {
-      continue; // Перепрыгнул
-    }
+    if (catBottom <= obsCY - obsHalfH || catTop >= obsCY + obsHalfH) continue;
+    if (state.catY < -30) continue; // Перепрыгнул
     gameOver();
     return;
   }
