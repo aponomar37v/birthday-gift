@@ -183,28 +183,26 @@ function renderLetter(opts) {
   }
 }
 
-// Финал: письмо растворяется, остаётся звёздное небо с финальным акцентом
+// Финал: письмо остаётся, ниже него — финальный акцент и кнопка перезапуска
 function endLetterScene() {
   const layer = document.getElementById('letterLayer');
   if (!layer) return;
 
   // Пауза, чтобы последнюю строку успели прочитать
   sceneTimeout(() => {
-    layer.classList.remove('letter-layer--visible');
-    // Финал снова на звёздном небе — возвращаем анимацию звёзд
-    setStarsPaused(false);
-    const sky = document.getElementById('sky');
-    if (sky) sky.classList.remove('sky--paused');
     // Плавно гасим музыку последней нотой
     stopMusic(3);
-    // Финальный акцент и кнопка перезапуска
+    // Финальный акцент ниже письма — показываем и прокручиваем к нему
     showLetterFinale();
   }, 2500);
 }
 
-// Финальный акцент на звёздном небе и перезапуск
+// Финальный акцент ниже письма и перезапуск
 function showLetterFinale() {
   if (document.querySelector('.letter-finale')) return;
+
+  const layer = document.getElementById('letterLayer');
+  if (!layer) return;
 
   const finale = document.createElement('div');
   finale.className = 'letter-finale';
@@ -215,8 +213,15 @@ function showLetterFinale() {
       <span class="btn-more__icon">🌟</span> Пройти ещё раз
     </button>
   `;
-  document.body.appendChild(finale);
-  requestAnimationFrame(() => finale.classList.add('letter-finale--visible'));
+  layer.appendChild(finale);
+
+  requestAnimationFrame(() => {
+    finale.classList.add('letter-finale--visible');
+    // Плавный скролл вниз; вверх можно вернуться колесом — письмо на месте
+    sceneTimeout(() => {
+      layer.scrollTo({ top: finale.offsetTop - 24, behavior: 'smooth' });
+    }, 200);
+  });
 
   const replay = finale.querySelector('#letterReplay');
   replay.addEventListener('click', () => location.reload(), { once: true });

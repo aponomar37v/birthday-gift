@@ -2114,18 +2114,25 @@ body::before {
 
 /* Финальный акцент и перезапуск */
 .letter-finale {
-  position: fixed;
-  inset: 0;
+  position: relative;
+  z-index: 1002;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 18px;
-  z-index: 1005;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 1.4s ease;
+  width: 100%;
+  max-width: 560px;
+  padding: 48px 20px 56px;
   text-align: center;
+  opacity: 0;
+  transform: translateY(16px);
+  pointer-events: none;
+  transition: opacity 1.4s ease, transform 1.4s ease;
+}
+
+/* Показ финала: opacity/pointer-events задаёт общее правило .x--visible */
+.letter-finale--visible {
+  transform: translateY(0);
 }
 
 .letter-finale__heart {
