@@ -2058,7 +2058,8 @@ body::before {
 
 /* Второе письмо — проза на прохладной бумаге */
 .letter--prose {
-  max-width: 580px;
+  max-width: 660px;
+  --letter-fs: clamp(1.15rem, calc(3.75vh - 5px), 1.9rem);
   background:
     radial-gradient(ellipse at 25% 20%, rgba(180, 210, 255, 0.35) 0%, transparent 55%),
     radial-gradient(ellipse at 80% 70%, rgba(150, 190, 240, 0.28) 0%, transparent 50%),
