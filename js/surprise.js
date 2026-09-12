@@ -19,6 +19,7 @@ function startSurprise() {
   const boardRect = boardElement.getBoundingClientRect();
   const centerX = boardRect.left + boardRect.width / 2;
   const centerY = boardRect.top + boardRect.height / 2;
+  const supernovaStars = []; // звёзды-клетки, которые соберутся в центре и взорвутся
 
   // Добавляем пульсирующее свечение на фигуры через CSS-класс
   boardElement.classList.add('board--pause');
@@ -87,7 +88,8 @@ function startSurprise() {
       sceneTimeout(() => createSparkles(pieceX, pieceY), delay);
     });
 
-    // Этап 2: Клетки превращаются в звёзды и сходятся к центру доски
+    // Этап 2: Клетки превращаются в звёзды и сходятся в центр доски,
+    // замирая там сгустком — из него вспыхнет сверхновая
     sceneTimeout(() => {
       const cells = Array.from(boardElement.querySelectorAll('.cell'));
 
@@ -106,10 +108,14 @@ function startSurprise() {
       });
       const maxCellDist = Math.max(...cellData.map((d) => d.dist), 1);
 
-      cellData.forEach(({ cell, cellRect, cellX, cellY, dist }) => {
+      cellData.forEach(({ cell, cellRect, cellX, cellY, dist }, i) => {
         // Смещение к центру доски — звёзды сходятся в центр
-        const endX = centerX - cellX + (Math.random() - 0.5) * 40;
-        const endY = centerY - cellY + (Math.random() - 0.5) * 40;
+        const toCenterX = centerX - cellX + (Math.random() - 0.5) * 40;
+        const toCenterY = centerY - cellY + (Math.random() - 0.5) * 40;
+
+        // Два рукава будущей спирали. Угол задаём уже сейчас: звезда — круг,
+        // поэтому доворот при сборе незаметен, зато к взрыву угол готов
+        const angle0 = (i % 2) * Math.PI + (Math.random() - 0.5) * 0.6;
 
         // Плавное появление звезды
         const star = document.createElement('div');
@@ -121,44 +127,51 @@ function startSurprise() {
         star.style.height = size + 'px';
         document.body.appendChild(star);
 
-        // Задержка по удалённости от центра: крайние клетки исчезают первыми
-        const delay = (maxCellDist - dist) * 1.6 + Math.random() * 120;
+        supernovaStars.push({
+          el: star,
+          toCenterX: toCenterX,
+          toCenterY: toCenterY,
+          angle0: angle0,
+        });
 
-        // Сначала звезда проявляется
+        // Задержка по удалённости от центра: крайние клетки исчезают первыми
+        const delay = (maxCellDist - dist) * 0.7 + Math.random() * 100;
+
+        // Сначала звезда проявляется на месте клетки
         requestAnimationFrame(() => {
           star.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
           star.style.opacity = '1';
-          star.style.transform = 'scale(1.2)';
+          star.style.transform =
+            `translate(0px, 0px) rotate(${angle0}rad) translateX(0px) scale(1.2)`;
         });
 
-        // Потом сходится к центру
+        // Потом сходится к центру и замирает там (не гаснет)
         sceneTimeout(() => {
-          const duration = 2200 + Math.random() * 800;
-          star.style.transition = `transform ${duration}ms cubic-bezier(0.25, 0.1, 0.25, 1), opacity ${duration}ms ease`;
+          const duration = 1000 + Math.random() * 300;
+          star.style.transition = `transform ${duration}ms cubic-bezier(0.3, 0.05, 0.35, 1)`;
           star.style.transitionDelay = `${delay}ms`;
-          star.style.transform = `translate(${endX}px, ${endY}px) scale(0.2)`;
-          star.style.opacity = '0';
-          sceneTimeout(() => star.remove(), duration + delay + 200);
-        }, 600);
+          star.style.transform =
+            `translate(${toCenterX}px, ${toCenterY}px) rotate(${angle0}rad) translateX(0px) scale(0.5)`;
+        }, 500);
 
         // Скрываем оригинальную клетку вслед за её звездой
         sceneTimeout(() => {
           cell.style.transition = 'opacity 0.5s ease';
           cell.style.opacity = '0';
-        }, 600 + delay);
+        }, 500 + delay);
       });
 
       // Доска плавно растворяется
       sceneTimeout(() => {
-        boardElement.style.transition = 'opacity 1.5s ease';
+        boardElement.style.transition = 'opacity 1.2s ease';
         boardElement.style.opacity = '0';
-      }, 1200);
+      }, 900);
     }, 2600);
 
-    // Этап 3: Скрыть игровую область и показать звёздное небо
+    // Этап 3: игровая область гаснет, за 0.5 с до взрыва проявляется небо
     sceneTimeout(() => {
       const gameArea = document.querySelector('.game-area');
-      gameArea.style.transition = 'opacity 1.5s ease';
+      gameArea.style.transition = 'opacity 1s ease';
       gameArea.style.opacity = '0';
       gameArea.style.pointerEvents = 'none';
 
@@ -166,13 +179,18 @@ function startSurprise() {
         showStarrySky();
         // Тема котиков входит уже на звёздном небе — убираем «дыру» тишины
         setTheme('cats');
+      }, 600);
+    }, 3600);
 
-        // Этап 4: Сборка котиков из звёзд
-        sceneTimeout(() => {
-          showCatsWithStarAssembly();
-        }, 1600);
-      }, 800);
+    // Этап 4: сверхновая — вспышка, ударная волна, бум и спиральный разлёт
+    sceneTimeout(() => {
+      spawnSupernova(centerX, centerY, supernovaStars);
     }, 4800);
+
+    // Этап 5: сборка котиков на проявившемся небе
+    sceneTimeout(() => {
+      showCatsWithStarAssembly();
+    }, 7500);
   }, 1800); // сокращённая драматическая пауза
 }
 
@@ -204,6 +222,92 @@ function createSparkles(x, y) {
 
     sceneTimeout(() => spark.remove(), 1200);
   }
+}
+
+// ===== Сверхновая: вспышка, ударная волна и спиральный разлёт =====
+
+// Яркая вспышка в точке взрыва
+function spawnSupernovaFlash(x, y) {
+  const flash = document.createElement('div');
+  flash.className = 'supernova-flash';
+  flash.style.left = x + 'px';
+  flash.style.top = y + 'px';
+  document.body.appendChild(flash);
+  sceneTimeout(() => flash.remove(), 1200);
+}
+
+// Расходящееся кольцо-ударная волна
+function spawnSupernovaRing(x, y) {
+  const ring = document.createElement('div');
+  ring.className = 'supernova-ring';
+  ring.style.left = x + 'px';
+  ring.style.top = y + 'px';
+  document.body.appendChild(ring);
+  sceneTimeout(() => ring.remove(), 1400);
+}
+
+// Разлёт: 64 бывшие клетки и рой искр уходят двумя спиральными рукавами.
+// Спираль получается интерполяцией rotate(θ) и translateX(R) в одном transform.
+function spawnSupernova(x, y, stars) {
+  playSupernovaSound();
+
+  spawnSupernovaFlash(x, y);
+  spawnSupernovaRing(x, y);
+
+  const halfDiag = Math.hypot(window.innerWidth, window.innerHeight) / 2;
+
+  // Звёзды-клетки: продолжаем их transform от центра наружу
+  stars.forEach((item) => {
+    const el = item.el;
+    const angle1 = item.angle0 + 1.1 + Math.random() * 0.9; // закрутка по часовой
+    const radius = (0.55 + Math.random() * 0.7) * halfDiag;
+    const duration = 1800 + Math.random() * 600;
+
+    el.classList.add('cell-star--burst');
+    el.style.transition =
+      `transform ${duration}ms cubic-bezier(0.12, 0.22, 0.25, 1), ` +
+      `opacity ${Math.round(duration * 0.45)}ms ease ${Math.round(duration * 0.55)}ms`;
+    el.style.transform =
+      `translate(${item.toCenterX}px, ${item.toCenterY}px) ` +
+      `rotate(${angle1}rad) translateX(${radius}px) scale(1)`;
+    el.style.opacity = '0';
+
+    sceneTimeout(() => el.remove(), duration + 300);
+  });
+
+  // Мелкие искры — тот же спиральный рисунок, одним фрагментом
+  const fragment = document.createDocumentFragment();
+
+  for (let i = 0; i < 180; i++) {
+    const angle1 = (i % 2) * Math.PI + (Math.random() - 0.5) * 0.8 + 1 + Math.random();
+    const radius = (0.4 + Math.random() * 0.8) * halfDiag;
+    const duration = 1200 + Math.random() * 900;
+    const size = 3 + Math.random() * 6;
+
+    const spark = document.createElement('div');
+    spark.className = 'sparkle';
+    spark.style.left = x + 'px';
+    spark.style.top = y + 'px';
+    spark.style.width = size + 'px';
+    spark.style.height = size + 'px';
+
+    const gold = Math.random() < 0.7;
+    spark.style.color = gold ? '#ffd700' : '#ffffff';
+    spark.style.background = gold ? '#ffd700' : '#ffffff';
+
+    requestAnimationFrame(() => {
+      spark.style.transition =
+        `transform ${duration}ms cubic-bezier(0.12, 0.22, 0.25, 1), ` +
+        `opacity ${Math.round(duration * 0.5)}ms ease ${Math.round(duration * 0.5)}ms`;
+      spark.style.transform = `rotate(${angle1}rad) translateX(${radius}px) scale(0.3)`;
+      spark.style.opacity = '0';
+    });
+
+    fragment.appendChild(spark);
+    sceneTimeout(() => spark.remove(), duration + 400);
+  }
+
+  document.body.appendChild(fragment);
 }
 
 // KOT: кольцо-ударная волна в точке приземления котика

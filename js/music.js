@@ -1209,6 +1209,25 @@ function playCatsTransitionSound() {
   tone({ freq: 1567.98, at: now + 4.2, dur: 1.2, gain: 0.07, type: 'sine', attack: 0.006, destination: bus });
 }
 
+// СЮРПРИЗ: бум сверхновой — низкий гул, воздушный вуш и звёздный перезвон
+function playSupernovaSound() {
+  if (!ensureAudio()) return;
+
+  const now = audioContext.currentTime + 0.02;
+  const bus = oneShotBus(1, 2400, now);
+
+  // Низкий гул с длинным хвостом
+  tone({ freq: 92, at: now, dur: 1.5, gain: 0.26, type: 'sine', glideTo: 42, glideTime: 1.1, attack: 0.02, stopAfter: 0.1, destination: bus });
+
+  // Воздушный вуш — раскрывающийся шумовой срез
+  noiseBurst({ at: now, dur: 0.9, gain: 0.09, attack: 0.02, filter: 'bandpass', freqFrom: 260, freqTo: 3200, q: 1.1, destination: bus });
+
+  // Звёздный перезвон вверх
+  [1046.50, 1318.51, 1567.98, 2093.00].forEach((freq, i) => {
+    tone({ freq: freq, at: now + 0.03 + i * 0.055, dur: 0.7, gain: 0.055, type: 'triangle', attack: 0.006, destination: bus });
+  });
+}
+
 // Короткие звуки ходов в шахматах
 function playChessSound(kind) {
   if (!ensureAudio()) return;

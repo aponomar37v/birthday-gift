@@ -31,7 +31,10 @@ are out of scope: mobile/tablet adaptivity is not required.
 - It is a linear scripted experience, not a router: main menu → 3 chess puzzles →
   `startSurprise()` → cats → minigame → letter (final scene, stays on screen).
   Scenes are chained with `sceneTimeout` (cancellable scene timers, defined in
-  `debug.js`) and `--visible` classes on the layers.
+  `debug.js`) and `--visible` classes on the layers. `startSurprise` ends the
+  board: pieces fly in, cells become stars that gather at the board centre and
+  then burst outward as a two-armed supernova (`spawnSupernova`), which seeds
+  the starry sky before the cats assemble.
 - Scripts are classic globals, not modules. Feature files call each other's
   functions at runtime (after load), so their order does not matter — but the
   bootstrap calls (`showMainMenu()`, `setupDebugMode()`, `setupMusicAutostart()`)
