@@ -43,19 +43,34 @@ are out of scope: mobile/tablet adaptivity is not required.
 - Chess is custom (`getValidMoves`, `isCheckmate`, ...). Board is 8×8, row 0 =
   rank 8, white moves up (direction `-1`). Only white moves; black pieces are
   static. Puzzles live in `PUZZLES`; use `extraPieces` for pieces off the grid.
-- Music is synthesized with the Web Audio API: one seamless 32s waltz loop
-  (`LAYERS`) whose layers fade in and out per scene (`SCENES`); there are no
-  audio files. Notes are scheduled in small look-ahead windows (`schedulerTick`)
-  rather than a whole pass at once, so the loop stays light and survives tab
-  throttling. A shared master chain (`createMasterChain`) has a limiter;
-  `sfxGain` is the bus for one-shots and UI sounds
-  (`playChessSound`). Theme changes are aligned to the next bar (cats — to the
-  next 4-bar phrase). Each scene has its own internal tempo inside the same loop
-  (chess 90 BPM 3/4; cats 6/8 105 BPM in C major — a playful cartoon jig whose
-  4-bar phrases arc from quiet to grand, orchestrated with harp, strings/pad,
-  brass and timpani; minigame ~120 BPM; letter ~60 BPM).
+- Minigame is a runner: obstacles come in hand-authored patterns (`PATTERNS`,
+  6–8 links) chosen with a difficulty ramp (`TIER_PLAN`) and breathers between
+  waves; `buildRunTimeline` turns them into one event list per run. Explicit
+  hitboxes (`CAT_HITBOX`, `GROUND_HITBOX`, `AIR_HITBOX`) never extend past the
+  drawn silhouettes — a miss always reads visually. Collectible hearts are
+  cosmetic (sound only).
+- Music is synthesized with the Web Audio API: one seamless 32s loop
+  (`LOOP_LEN`) whose layers fade in and out per scene (`SCENE_CONFIG`); there are
+  no audio files. Layer names follow `<scene><Role>` (`chessMelody`, `catsHarp`,
+  `miniDrive`, `letterPad`), and each scene has its own harmony and tempo inside
+  the same loop (chess 90 BPM 3/4 in A minor; cats 6/8 105 BPM in C major — a
+  heroic, epic theme built on bells/harp, organ/choir, timpani and brass;
+  minigame 120 BPM in E minor; letter 60 BPM in F major). Before the game
+  starts, a separate short menu piece (12 s, `MENU_LOOP_LEN`, warm F-major
+  pad + harp on `menuGain`) loops; `startMainTheme(theme)` fades it out and
+  starts the main loop at bar 8 (`INITIAL_PASS_OFFSET`) so the chess theme
+  enters softly.
+  Notes are scheduled in small look-ahead windows (`schedulerTick`) rather than a
+  whole pass at once, so the loop stays light and survives tab throttling; even
+  passes use alternate figures (`VARIANTS`). A shared master chain
+  (`createMasterChain`) has a limiter; `MUSIC_MASTER_GAIN`/`SFX_BUS_GAIN` set the
+  music master and one-shot bus levels, and one-shots are built on shared helpers
+  (`tone`, `noiseBurst`, `oneShotBus`). Theme changes are aligned to the next
+  phrase of the scene's own meter (cats — 4 bars, letter — 4s); `setTheme(name,
+  immediate)` enters right away (used when the minigame starts).
   One-shots: checkmate chime (`playCheckmateChime`), greeting chime
-  (`playGreetingChime`), finish fanfare/chord, cats transition riser
+  (`playGreetingChime`, quotes the cats fanfare), cat click «мур»
+  (`playCatMeowSound`), finish fanfare/chord, cats transition riser
   (`playCatsTransitionSound`, ducks the waltz), letter transition riser
   (`playLetterTransition`). Music starts on the first user
   gesture, plays indefinitely and has no mute button. The letter is the last

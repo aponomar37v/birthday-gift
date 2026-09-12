@@ -54,6 +54,9 @@ function toggleDebugMode() {
 function enterDebugMode() {
   // Пропускаем меню и задачи: прячем всё лишнее
   hideMainMenu();
+  showGameContainer();
+  // Музыка: минуем меню и сразу запускаем основную тему (котики)
+  startMainTheme('cats');
 
   const boardElement = document.getElementById('board');
   boardElement.style.transition = 'none';

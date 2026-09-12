@@ -335,6 +335,9 @@ function showCatsWithStarAssembly() {
     },
   ];
 
+  // Разная высота «мур» у трёх котиков
+  const MEOW_PITCH = { orange: 300, grey: 350, pink: 415 };
+
   const catsRow = document.getElementById('catsRow');
   const assemblyContainer = document.getElementById('starAssembly');
   const catDialog = document.getElementById('catDialog');
@@ -412,6 +415,8 @@ function showCatsWithStarAssembly() {
     `;
 
     catEl.addEventListener('click', () => {
+      // «Мур» своей высоты — при каждом клике
+      playCatMeowSound(MEOW_PITCH[cat.color] || 350);
       // Показываем пожелание в нижней плашке
       showBottomSheet(cat.dialog);
       createHeartBurst(catEl);
@@ -516,9 +521,9 @@ function showCatsWithStarAssembly() {
 
   // Кнопка «Хочу ещё!» — ведёт к мини-игре
   document.getElementById('btnMore').addEventListener('click', () => {
-    // Звук перехода
-    playMinigameTransitionSound();
-    // Ждём полного затухания котиков (0.8 с), затем показываем мини-игру
+    // Тема котиков уходит за 0.5 с; тема мини-игры войдёт сразу с началом бега
+    duckMusic(0.5);
+    // Ждём полного затухания котиков (0.9 с), затем показываем мини-игру
     transitionToScene(layer, 'cats-layer--visible', showMinigame, 900);
   });
 }

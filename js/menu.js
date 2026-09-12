@@ -17,8 +17,17 @@ function hideMainMenu() {
   if (menu) menu.classList.remove('menu-layer--visible');
 }
 
+// Показываем игровой экран (заголовок задачи и доску) поверх звёздного фона
+function showGameContainer() {
+  const container = document.querySelector('.container');
+  if (container) container.classList.add('container--visible');
+}
+
 // Старт игры: прячем меню и запускаем первую задачу
 function startGame() {
   hideMainMenu();
+  showGameContainer();
+  // После меню запускаем основную тему (шахматы) — она входит с такта 8
+  startMainTheme('chess');
   init();
 }

@@ -4,6 +4,7 @@ let minigameKeyUpHandler = null;
 let minigameRAF = null;
 let minigameState = null;
 let minigameLastTime = 0;
+let minigameResizeTimer = null; // дебаунс пересчёта геометрии при ресайзе
 
 // Кэш DOM-элементов сцены (чтобы не искать их каждый кадр)
 let minigameEls = {
@@ -14,15 +15,128 @@ let minigameEls = {
   progressCat: null,
 };
 
+// === Явные хитбоксы ===
+// Котик: рабочая зона внутри элемента — без хвоста и пустоты над головой,
+// поэтому попадания всегда читаются по силуэту.
+const CAT_HITBOX = { left: 44, right: 18, bottom: 6, top: 56 };
+
+// Наземные (перепрыгнуть) и воздушные (пригнуться) препятствия.
+// Хитбокс никогда не выходит за нарисованный силуэт.
+const GROUND_HITBOX = {
+  chimney: { w: 37, h: 52 },
+  vent: { w: 43, h: 49 },
+  satellite: { w: 42, h: 42 },
+};
+const AIR_HITBOX = {
+  laundry: { w: 62, h: 54 },
+  bird: { w: 40, h: 26 },
+  garland: { w: 60, h: 36 },
+  bat: { w: 36, h: 24 },
+};
+const GROUND_VARIANTS = ['chimney', 'vent', 'satellite'];
+const AIR_VARIANTS = ['laundry', 'bird', 'garland', 'bat'];
+
+const GROUND_BOTTOM = 38; // низ наземных от земли, px
+const AIR_BOTTOM = 84;    // низ воздушных от земли, px
+
+// Действия котика: резче, чем раньше (900 мс)
+const JUMP_DURATION = 750; // мс
+const JUMP_HEIGHT = 88;    // px
+const DUCK_DURATION = 650; // мс
+const DUCK_SCALE = 0.42;
+
+// Бонус-сердечко: чистая косметика, только звук при сборе
+const HEART_HIT = 26;
+const HEART_BOTTOM = { ground: 72, air: 138 };
+
+// Отклик на близкий промах
+const NEAR_MISS_GAP = 14; // px
+
+// === Ручные паттерны ===
+// Связки из 6–8 штук; за забег проигрываются 4 с рампой сложности (см. TIER_PLAN).
+// t — задержка от начала связки в секундах; gap — передышка до следующей.
+const PATTERNS = [
+  // Лёгкие: одиночные препятствия с дыханием
+  { tier: 1, gap: 1.5, entries: [
+    { t: 0.0, kind: 'ground' },
+    { t: 0.9, kind: 'heart', place: 'ground' },
+    { t: 1.8, kind: 'ground' },
+  ] },
+  { tier: 1, gap: 1.5, entries: [
+    { t: 0.0, kind: 'air' },
+    { t: 0.9, kind: 'heart', place: 'ground' },
+    { t: 1.8, kind: 'air' },
+  ] },
+  { tier: 1, gap: 1.5, entries: [
+    { t: 0.0, kind: 'ground' },
+    { t: 1.0, kind: 'heart', place: 'air' },
+    { t: 1.9, kind: 'air' },
+  ] },
+
+  // Средние: чередование прыжка и приседа
+  { tier: 2, gap: 1.4, entries: [
+    { t: 0.0, kind: 'ground' },
+    { t: 1.3, kind: 'air' },
+    { t: 2.7, kind: 'ground' },
+  ] },
+  { tier: 2, gap: 1.4, entries: [
+    { t: 0.0, kind: 'air' },
+    { t: 1.3, kind: 'ground' },
+    { t: 2.7, kind: 'air' },
+  ] },
+  { tier: 2, gap: 1.4, entries: [
+    { t: 0.0, kind: 'ground' },
+    { t: 1.2, kind: 'ground' },
+    { t: 2.5, kind: 'air' },
+  ] },
+
+  // Плотные: без права на ошибку
+  { tier: 3, gap: 1.3, entries: [
+    { t: 0.0, kind: 'ground' },
+    { t: 1.15, kind: 'air' },
+    { t: 2.3, kind: 'ground' },
+    { t: 3.4, kind: 'air' },
+  ] },
+  { tier: 3, gap: 1.3, entries: [
+    { t: 0.0, kind: 'air' },
+    { t: 1.15, kind: 'ground' },
+    { t: 2.2, kind: 'ground' },
+    { t: 3.35, kind: 'air' },
+  ] },
+];
+
+// Забег: лёгкая связка → две средние → плотная (рампа сложности)
+const TIER_PLAN = [1, 2, 2, 3];
+
+// Собирает полный таймлайн спавнов на один забег
+function buildRunTimeline() {
+  const events = [];
+  let time = 1.0; // первая передышка перед стартом
+
+  TIER_PLAN.forEach((tier) => {
+    const pool = PATTERNS.filter((p) => p.tier === tier);
+    const pattern = pool[Math.floor(Math.random() * pool.length)];
+    pattern.entries.forEach((entry) => {
+      events.push({ at: time + entry.t, kind: entry.kind, place: entry.place });
+    });
+    const lastT = pattern.entries[pattern.entries.length - 1].t;
+    time += lastT + pattern.gap;
+  });
+
+  events.sort((a, b) => a.at - b.at);
+  return events;
+}
+
 // Единая фабрика состояния мини-игры
 function createMinigameState() {
   return {
     progress: 0,          // прогресс дистанции (0-100)
-    obstacles: [],        // массив препятствий
+    obstacles: [],        // препятствия и сердечки
+    timeline: buildRunTimeline(),
+    timelineIndex: 0,     // сколько событий уже заспавнено
+    elapsed: 0,           // время забега, с
     speed: 35,            // скорость движения препятствий (% в секунду)
     progressSpeed: 6,     // скорость заполнения прогресса (% в секунду)
-    spawnTimer: 0,
-    spawnInterval: 1.8,   // секунд между спавнами
     running: true,
     finishing: false,     // финишная черта движется к котику
     goalX: 105,           // позиция финиша по X (%)
@@ -33,13 +147,19 @@ function createMinigameState() {
     catAction: null,      // 'jump' | 'duck' | null
     catActionElapsed: 0,  // время текущего действия (мс)
     trackRect: null,      // измеренная геометрия трека
-    catBase: null,        // базовый прямоугольник котика
+    catBase: null,        // базовый прямоугольник котика (относительно трека)
     progressWidth: 0,     // ширина прогресс-бара в px
+    lastVariant: {},      // прошлый силуэт каждого типа — чтобы не повторяться
+    shakeUntil: 0,        // до какого времени держим отклик на промах
   };
 }
 
+// Полярная система координат: X — % ширины трека, всё остальное — px
+// от внутренней (без рамки) области трека.
+
 function showMinigame() {
-  setTheme('minigame');
+  // Тема входит сразу, без ожидания такта — ровно с началом бега
+  setTheme('minigame', true);
   const layer = document.getElementById('minigameLayer');
 
   // Небо закрыто слоем мини-игры — останавливаем анимацию звёзд
@@ -47,8 +167,8 @@ function showMinigame() {
   if (sky) sky.classList.add('sky--paused');
 
   layer.innerHTML = `
-    <h2 class="minigame__title">Помоги котику добраться по крышам! 🐱</h2>
-    <p class="minigame__hint">↑ — перепрыгнуть препятствия | ↓ — пригнуться под высокими</p>
+    <h2 class="minigame__title">Помоги кошечке добраться до подарка 🐱</h2>
+    <p class="minigame__hint">↑ — перепрыгнуть препятствия | ↓ — пригнуться под нависающими | 💛 — собирай</p>
     <div class="obstacle-game" id="obstacleGame">
       <div class="obstacle-game__progress">
         <div class="obstacle-game__progress-fill" id="obstacleProgressFill"></div>
@@ -80,7 +200,11 @@ function showMinigame() {
         </div>
       </div>
     </div>
-    <div class="minigame__error" id="minigameError"></div>
+    <div class="minigame__fail" id="minigameFail">
+      <div class="minigame__fail-card" id="minigameFailCard">
+        <p class="minigame__fail-text" id="minigameFailText"></p>
+      </div>
+    </div>
   `;
 
   layer.classList.add('minigame-layer--visible');
@@ -122,7 +246,7 @@ function showMinigame() {
 
   document.addEventListener('keydown', minigameKeyHandler);
   document.addEventListener('keyup', minigameKeyUpHandler);
-  window.addEventListener('resize', invalidateMinigameGeometry);
+  window.addEventListener('resize', handleMinigameResize);
 
   // Запуск игрового цикла на requestAnimationFrame
   minigameRAF = requestAnimationFrame(gameLoop);
@@ -133,7 +257,7 @@ function doJump() {
   minigameState.catAction = 'jump';
   minigameState.catActionElapsed = 0;
   setCatPose('mg-cat--jump');
-  // Звук прыжка
+  spawnDust();
   playCatJumpSound();
 }
 
@@ -142,7 +266,6 @@ function doDuck() {
   minigameState.catAction = 'duck';
   minigameState.catActionElapsed = 0;
   setCatPose('mg-cat--duck');
-  // Звук приседа
   playCatDuckSound();
 }
 
@@ -164,6 +287,7 @@ function gameLoop(timestamp) {
   const state = minigameState;
 
   ensureMinigameGeometry();
+  state.elapsed += dt;
 
   // --- Обновление позиции котика ---
   updateCatPosition(dt);
@@ -201,24 +325,31 @@ function gameLoop(timestamp) {
     }
   }
 
-  // --- Спавн препятствий (только пока не финиш) ---
+  // --- Спавн по сценарию (только пока не финиш) ---
   if (!state.finishing) {
-    state.spawnTimer += dt;
-    if (state.spawnTimer >= state.spawnInterval) {
-      state.spawnTimer = 0;
-      spawnObstacle();
+    while (
+      state.timelineIndex < state.timeline.length &&
+      state.timeline[state.timelineIndex].at <= state.elapsed
+    ) {
+      spawnEvent(state.timeline[state.timelineIndex]);
+      state.timelineIndex++;
     }
   }
 
-  // --- Движение препятствий ---
-  const obstacleWidth = state.trackRect ? state.trackRect.width : 0;
+  // --- Движение препятствий и сердечек ---
+  const trackWidth = state.trackRect ? state.trackRect.width : 0;
   for (let i = state.obstacles.length - 1; i >= 0; i--) {
     const obs = state.obstacles[i];
     obs.x -= state.speed * dt;
-    obs.el.style.transform = `translateX(${(obs.x / 100) * obstacleWidth}px)`;
+    // Летучая мышь слегка качается по вертикали
+    if (obs.oscillate) {
+      obs.offset = Math.sin((state.elapsed + obs.phase) * 2.4) * 10;
+    }
+    obs.el.style.transform =
+      `translateX(${(obs.x / 100) * trackWidth}px) translateY(${-obs.offset}px)`;
 
-    // Удаляем препятствия, ушедшие за экран
-    if (obs.x < -15) {
+    // Удаляем всё, что ушло за экран
+    if (obs.x < -20) {
       obs.el.remove();
       state.obstacles.splice(i, 1);
     }
@@ -238,32 +369,32 @@ function updateCatPosition(dt) {
   const state = minigameState;
   if (!state.catAction) return;
 
-  // Обновляем время действия через delta-time
   state.catActionElapsed = (state.catActionElapsed || 0) + dt * 1000; // в мс
   const elapsed = state.catActionElapsed;
-  const DURATION = 900; // мс
 
   if (state.catAction === 'jump') {
-    // Парабола: 0 → -jumpHeight → 0 за DURATION мс
-    const progress = Math.min(elapsed / DURATION, 1);
-    const jumpHeight = 78;
-    state.catY = -jumpHeight * Math.sin(progress * Math.PI);
+    // Парабола: 0 → -JUMP_HEIGHT → 0 за JUMP_DURATION мс
+    const progress = Math.min(elapsed / JUMP_DURATION, 1);
+    state.catY = -JUMP_HEIGHT * Math.sin(progress * Math.PI);
 
     if (progress >= 1) {
       state.catY = 0;
       state.catAction = null;
       state.catActionElapsed = 0;
       setCatPose(null);
+      // Приземление: пыль и мягкий «пуф»
+      spawnDust();
+      playCatLandSound();
     }
   } else if (state.catAction === 'duck') {
-    // Присед: масштаб 1 → 0.45 → 1
-    const progress = Math.min(elapsed / DURATION, 1);
-    if (progress < 0.15) {
-      state.catScaleY = 1 - (0.55 * progress / 0.15);
-    } else if (progress > 0.85) {
-      state.catScaleY = 0.45 + (0.55 * (progress - 0.85) / 0.15);
+    // Присед: масштаб 1 → DUCK_SCALE → 1
+    const progress = Math.min(elapsed / DUCK_DURATION, 1);
+    if (progress < 0.14) {
+      state.catScaleY = 1 - (1 - DUCK_SCALE) * (progress / 0.14);
+    } else if (progress > 0.86) {
+      state.catScaleY = DUCK_SCALE + (1 - DUCK_SCALE) * ((progress - 0.86) / 0.14);
     } else {
-      state.catScaleY = 0.45;
+      state.catScaleY = DUCK_SCALE;
     }
 
     if (progress >= 1) {
@@ -288,7 +419,9 @@ function renderCat() {
   cat.style.transform = `translateY(${state.catY}px) scaleY(${state.catScaleY})`;
 }
 
-// Геометрию сцены измеряем один раз, а не каждый кадр
+// Геометрию сцены измеряем один раз, а не каждый кадр.
+// Всё храним относительно внутренней области трека — так проверки
+// столкновений не зависят от прокрутки страницы.
 function ensureMinigameGeometry() {
   const state = minigameState;
   if (!state || state.trackRect) return;
@@ -306,16 +439,15 @@ function ensureMinigameGeometry() {
   cat.style.transform = prevTransform;
 
   // Внутренняя область трека (без рамки 2px)
+  const innerLeft = trackRect.left + 2;
+  const innerBottom = trackRect.bottom - 2;
   state.trackRect = {
-    left: trackRect.left + 2,
-    top: trackRect.top + 2,
     width: trackRect.width - 4,
-    bottom: trackRect.bottom - 2,
+    height: trackRect.height - 4,
   };
-  // Базовый (непреобразованный) прямоугольник котика
   state.catBase = {
-    left: catRect.left,
-    top: catRect.top,
+    left: catRect.left - innerLeft,
+    bottom: innerBottom - catRect.bottom,
     width: catRect.width,
     height: catRect.height,
   };
@@ -334,85 +466,216 @@ function invalidateMinigameGeometry() {
   minigameState.progressWidth = 0;
 }
 
+// Ресайз дебаунсим: перемеряем геометрию один раз, когда окно уже перестали тянуть,
+// чтобы не делать форс-layout на каждый кадр перетаскивания границы.
+function handleMinigameResize() {
+  if (minigameResizeTimer) clearTimeout(minigameResizeTimer);
+  minigameResizeTimer = setTimeout(() => {
+    minigameResizeTimer = null;
+    invalidateMinigameGeometry();
+  }, 150);
+}
+
+// Прямоугольник котика в координатах трека: низ считается от земли вверх,
+// поэтому прыжок (catY < 0) поднимает его, а присед сжимает по Y.
+function catHitRect() {
+  const state = minigameState;
+  const base = state.catBase;
+  const s = state.catScaleY;
+  const up = -state.catY;
+  return {
+    left: base.left + CAT_HITBOX.left,
+    right: base.left + base.width - CAT_HITBOX.right,
+    bottom: base.bottom + CAT_HITBOX.bottom * s + up,
+    top: base.bottom + CAT_HITBOX.top * s + up,
+  };
+}
+
+// Прямоугольник препятствия в тех же координатах
+function obstacleHitRect(obs) {
+  const width = minigameState.trackRect.width;
+  const left = (obs.x / 100) * width;
+  const bottom = obs.bottomPx + (obs.offset || 0);
+  return {
+    left: left,
+    right: left + obs.hitW,
+    bottom: bottom,
+    top: bottom + obs.hitH,
+  };
+}
+
+function rectsOverlap(a, b) {
+  return a.left < b.right && a.right > b.left && a.bottom < b.top && a.top > b.bottom;
+}
+
 function checkCollisions() {
   const state = minigameState;
-  if (!state) return;
+  if (!state || !state.trackRect || !state.catBase) return;
 
-  const track = state.trackRect;
-  const base = state.catBase;
-  if (!track || !base) return;
+  const cat = catHitRect();
 
-  // Прямоугольник котика с учётом прыжка/приседа — считаем скалярами, без объектов
-  const scaledHeight = base.height * state.catScaleY;
-  const catCX = base.left + base.width / 2;
-  const catCY = base.top + base.height / 2 + state.catY;
-  const catHalfW = base.width * 0.3;   // shrink 0.6 → половина
-  const catHalfH = scaledHeight * 0.3;
-  const catLeft = catCX - catHalfW;
-  const catRight = catCX + catHalfW;
-  const catTop = catCY - catHalfH;
-  const catBottom = catCY + catHalfH;
-
-  for (let i = 0; i < state.obstacles.length; i++) {
+  // Идём с конца: сбор сердечка удаляет элемент из массива
+  for (let i = state.obstacles.length - 1; i >= 0; i--) {
     const obs = state.obstacles[i];
-    const obsCX = track.left + (obs.x / 100) * track.width + obs.width / 2;
-    const obsCY = track.bottom - obs.bottomPx - obs.height / 2;
-    const obsHalfW = obs.width * 0.325;  // shrink 0.65 → половина
-    const obsHalfH = obs.height * 0.325;
+    const rect = obstacleHitRect(obs);
+    const horizontal = cat.left < rect.right && cat.right > rect.left;
 
-    // Горизонтальное пересечение
-    if (catRight <= obsCX - obsHalfW || catLeft >= obsCX + obsHalfW) continue;
-
-    if (obs.type === 'air') {
-      // Воздушное препятствие проходится только приседом:
-      // прыжок над ним не засчитывается и не спасает
-      if (state.catScaleY < 0.7) continue; // Пригнулся
-      gameOver();
-      return;
+    if (horizontal) {
+      obs.hadOverlap = true;
+      // Положительный зазор — препятствие прошло рядом, не задев
+      const gap = Math.max(rect.bottom - cat.top, cat.bottom - rect.top);
+      if (gap < obs.minGap) obs.minGap = gap;
+    } else if (obs.hadOverlap && rect.right <= cat.left && !obs.nearChecked) {
+      obs.nearChecked = true;
+      if (!obs.collided && obs.minGap < NEAR_MISS_GAP) triggerNearMiss();
     }
 
-    // Наземное препятствие: нужно именно перепрыгнуть
-    if (catBottom <= obsCY - obsHalfH || catTop >= obsCY + obsHalfH) continue;
-    if (state.catY < -42) continue; // Перепрыгнул
+    if (!rectsOverlap(cat, rect)) continue;
+
+    if (obs.kind === 'heart') {
+      collectHeart(obs, i);
+      continue;
+    }
+
+    obs.collided = true;
     gameOver();
     return;
   }
 }
 
-function spawnObstacle() {
-  if (!minigameState) return;
+function spawnEvent(event) {
+  if (event.kind === 'heart') {
+    spawnHeart(event.place);
+  } else {
+    spawnObstacle(event.kind);
+  }
+}
 
+function spawnObstacle(kind) {
+  const state = minigameState;
   const track = minigameEls.track;
-  if (!track) return;
+  if (!state || !track) return;
+
+  const variants = kind === 'ground' ? GROUND_VARIANTS : AIR_VARIANTS;
+  let variant = variants[Math.floor(Math.random() * variants.length)];
+  // Не повторяем прошлый силуэт того же типа — так ряд читается разнообразнее
+  if (variants.length > 1 && variant === state.lastVariant[kind]) {
+    let next = variant;
+    while (next === variant) next = variants[Math.floor(Math.random() * variants.length)];
+    variant = next;
+  }
+  state.lastVariant[kind] = variant;
 
   const el = document.createElement('div');
   el.classList.add('obstacle-game__obstacle');
-
-  // Два типа: низкие (прыжок) и высокие (присед)
-  const isGround = Math.random() < 0.55; // 55% низкие, 45% высокие
-  const variants = isGround
-    ? ['chimney', 'vent', 'ac']
-    : ['laundry', 'wire', 'bird'];
-  const variant = variants[Math.floor(Math.random() * variants.length)];
-
-  el.classList.add(isGround ? 'obstacle-game__obstacle--ground' : 'obstacle-game__obstacle--air');
+  el.classList.add(kind === 'ground' ? 'obstacle-game__obstacle--ground' : 'obstacle-game__obstacle--air');
   el.classList.add(`obstacle-game__obstacle--${variant}`);
-
-  // Позиционируем через transform, чтобы не дёргать layout каждый кадр
-  const width = minigameState.trackRect ? minigameState.trackRect.width : 0;
   el.style.left = '0';
-  el.style.transform = `translateX(${1.05 * width}px)`;
   track.appendChild(el);
 
-  // Размеры снимаем один раз при появлении, а не каждый кадр
-  minigameState.obstacles.push({
-    x: 105,
+  const hit = kind === 'ground' ? GROUND_HITBOX[variant] : AIR_HITBOX[variant];
+  const isBat = variant === 'bat';
+
+  state.obstacles.push({
+    kind: kind,
+    variant: variant,
     el: el,
-    type: isGround ? 'ground' : 'air',
-    width: el.offsetWidth,
-    height: el.offsetHeight,
-    bottomPx: isGround ? 38 : 78,
+    x: 105,
+    hitW: hit.w,
+    hitH: hit.h,
+    bottomPx: kind === 'ground' ? GROUND_BOTTOM : AIR_BOTTOM,
+    oscillate: isBat,
+    phase: isBat ? Math.random() * Math.PI * 2 : 0,
+    offset: 0,
+    hadOverlap: false,
+    minGap: Infinity,
+    nearChecked: false,
+    collided: false,
   });
+}
+
+function spawnHeart(place) {
+  const state = minigameState;
+  const track = minigameEls.track;
+  if (!state || !track) return;
+
+  const el = document.createElement('div');
+  el.classList.add('obstacle-game__heart', `obstacle-game__heart--${place}`);
+  el.innerHTML = '<span class="obstacle-game__heart-art">💛</span>';
+  el.style.left = '0';
+  track.appendChild(el);
+
+  state.obstacles.push({
+    kind: 'heart',
+    el: el,
+    x: 105,
+    hitW: HEART_HIT,
+    hitH: HEART_HIT,
+    bottomPx: HEART_BOTTOM[place],
+    oscillate: false,
+    offset: 0,
+  });
+}
+
+function collectHeart(obs, index) {
+  const state = minigameState;
+  if (!state) return;
+  state.obstacles.splice(index, 1);
+  obs.el.classList.add('obstacle-game__heart--collected');
+  const el = obs.el;
+  sceneTimeout(() => el.remove(), 340);
+  playHeartSound();
+}
+
+// Облачко пыли/искр от лап при отталкивании и приземлении
+function spawnDust() {
+  const state = minigameState;
+  const track = minigameEls.track;
+  if (!state || !state.catBase || !track) return;
+
+  const cx = state.catBase.left + state.catBase.width * 0.5;
+  const foot = state.catBase.bottom - 1;
+
+  for (let i = 0; i < 6; i++) {
+    const dust = document.createElement('div');
+    dust.className = 'mg-dust';
+    dust.style.left = (cx + (Math.random() - 0.5) * 34).toFixed(1) + 'px';
+    dust.style.bottom = (foot + Math.random() * 8).toFixed(1) + 'px';
+    dust.style.setProperty('--dx', ((Math.random() - 0.5) * 74).toFixed(0) + 'px');
+    dust.style.setProperty('--dy', (-12 - Math.random() * 26).toFixed(0) + 'px');
+    dust.style.animationDelay = (Math.random() * 0.05).toFixed(2) + 's';
+    track.appendChild(dust);
+    sceneTimeout(() => dust.remove(), 700);
+  }
+}
+
+// Микро-дрожание трека, когда препятствие прошло вплотную
+function triggerNearMiss() {
+  const state = minigameState;
+  const track = minigameEls.track;
+  if (!state || !track) return;
+  if (state.shakeUntil > state.elapsed) return;
+  state.shakeUntil = state.elapsed + 0.7;
+
+  // Дрожание через Web Animations: без чтения offsetWidth и лишнего reflow
+  track.animate([
+    { transform: 'translateX(0)' },
+    { transform: 'translateX(-3px)', offset: 0.2 },
+    { transform: 'translateX(2px)', offset: 0.45 },
+    { transform: 'translateX(-1.5px)', offset: 0.7 },
+    { transform: 'translateX(0)' },
+  ], { duration: 280, easing: 'ease-out' });
+}
+
+// Скрыть оверлей провала и снять обработчик клика
+function hideMinigameFail() {
+  const fail = document.getElementById('minigameFail');
+  const card = document.getElementById('minigameFailCard');
+  if (fail) fail.classList.remove('minigame__fail--visible');
+  if (card) {
+    card.classList.remove('minigame__fail-card--ready', 'minigame__fail-card--impact');
+    card.onclick = null;
+  }
 }
 
 function gameOver() {
@@ -423,25 +686,40 @@ function gameOver() {
     minigameRAF = null;
   }
 
-  const errorEl = document.getElementById('minigameError');
-  if (errorEl) errorEl.textContent = 'Ой! Котик споткнулся 🙀 Попробуй ещё раз!';
-
   // Звук провала — грустное «мяу»
   playCatFailSound();
 
-  // Показываем кнопку рестарта
+  // Котик спотыкается и заваливается набок
+  const cat = minigameEls.cat;
+  if (cat) {
+    cat.style.transform = '';
+    cat.classList.remove('mg-cat--jump', 'mg-cat--duck');
+    cat.classList.add('mg-cat--fall');
+  }
+
+  // Центральное сообщение с затемнением; рестарт — мгновенный клик по карточке
+  const fail = document.getElementById('minigameFail');
+  const card = document.getElementById('minigameFailCard');
+  const text = document.getElementById('minigameFailText');
+  if (!fail || !card || !text) return;
+
+  text.innerHTML = 'Ой! Кошечка споткнулась 🙀<br>Попробуй ещё раз!';
+
+  card.onclick = () => {
+    card.onclick = null;
+    resetMinigame();
+  };
+  requestAnimationFrame(() => fail.classList.add('minigame__fail--visible'));
+
+  // Карточка влетает с ударом, затем переходит в мягкую пульсацию
+  card.classList.remove('minigame__fail-card--ready');
+  card.classList.add('minigame__fail-card--impact');
   sceneTimeout(() => {
-    const game = document.getElementById('obstacleGame');
-    if (game) {
-      const retry = document.createElement('button');
-      retry.classList.add('btn-more', 'obstacle-game__retry');
-      retry.innerHTML = '<span class="btn-more__icon">🔄</span> Ещё раз!';
-      retry.addEventListener('click', () => {
-        resetMinigame();
-      });
-      game.appendChild(retry);
-    }
-  }, 500);
+    // Если за это время уже перезапустили забег — скрытую карточку не трогаем
+    if (!minigameState || minigameState.running) return;
+    card.classList.remove('minigame__fail-card--impact');
+    card.classList.add('minigame__fail-card--ready');
+  }, 360);
 }
 
 // Крупная надпись «ФИНИШ» + конфетти-взрыв на финише мини-игры
@@ -509,8 +787,8 @@ function minigameWin() {
     minigameRAF = null;
   }
 
-  const errorEl = document.getElementById('minigameError');
-  if (errorEl) errorEl.textContent = '';
+  // На всякий случай убрать оверлей провала
+  hideMinigameFail();
 
   // Празднование финиша
   showFinishCelebration();
@@ -569,19 +847,15 @@ function resetMinigame() {
     minigameRAF = null;
   }
 
-  // Удалить все препятствия из DOM
+  // Удалить препятствия, сердечки и пыль из DOM
   const track = document.getElementById('obstacleGameTrack');
   if (track) {
-    track.querySelectorAll('.obstacle-game__obstacle').forEach(el => el.remove());
+    track.querySelectorAll('.obstacle-game__obstacle, .obstacle-game__heart, .mg-dust')
+      .forEach(el => el.remove());
   }
 
-  // Удалить кнопку retry
-  const retryBtn = document.querySelector('.obstacle-game__retry');
-  if (retryBtn) retryBtn.remove();
-
-  // Сбросить ошибку
-  const errorEl = document.getElementById('minigameError');
-  if (errorEl) errorEl.textContent = '';
+  // Убрать оверлей провала
+  hideMinigameFail();
 
   // Сбросить прогресс-бар
   if (minigameEls.progressFill) minigameEls.progressFill.style.transform = 'scaleX(0)';
@@ -597,11 +871,13 @@ function resetMinigame() {
   const cat = minigameEls.cat;
   if (cat) {
     cat.style.transform = '';
-    cat.classList.remove('mg-cat--jump', 'mg-cat--duck', 'obstacle-game__cat--win');
+    cat.classList.remove('mg-cat--jump', 'mg-cat--duck', 'obstacle-game__cat--win', 'mg-cat--fall');
   }
 
-  // Пересоздать state
+  // Пересоздать state — заново строим и сценарий, и геометрию
   minigameState = createMinigameState();
+  minigameState.trackRect = null;
+  minigameState.catBase = null;
 
   minigameLastTime = performance.now();
 
@@ -625,7 +901,11 @@ function cleanupMinigame() {
     document.removeEventListener('keyup', minigameKeyUpHandler);
     minigameKeyUpHandler = null;
   }
-  window.removeEventListener('resize', invalidateMinigameGeometry);
+  window.removeEventListener('resize', handleMinigameResize);
+  if (minigameResizeTimer) {
+    clearTimeout(minigameResizeTimer);
+    minigameResizeTimer = null;
+  }
 
   // Обнулить state
   minigameState = null;

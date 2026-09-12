@@ -72,6 +72,14 @@ function showLetter() {
 
   layer.classList.add('letter-layer--visible');
 
+  // Письмо проявляется поверх неба, а затем полностью его закрывает:
+  // после проявления останавливаем звёзды, чтобы не крутились за письмом
+  sceneTimeout(() => {
+    if (sky && layer.classList.contains('letter-layer--visible')) {
+      sky.classList.add('sky--paused');
+    }
+  }, 1200);
+
   // Создаём floating-декор (переживёт замену первого письма вторым)
   createFloatingDecor();
 
@@ -90,7 +98,7 @@ function showOpenSecondButton() {
 
   const btn = document.createElement('button');
   btn.className = 'btn-more letter__more';
-  btn.innerHTML = '<span class="btn-more__icon">💌</span> Открыть второе письмо';
+  btn.innerHTML = '<span class="btn-more__icon">💌</span> Что же ещё?';
   btn.addEventListener('click', openSecondLetter, { once: true });
   layer.appendChild(btn);
   requestAnimationFrame(() => btn.classList.add('btn-more--visible'));
@@ -154,6 +162,9 @@ function endLetterScene() {
   // Пауза, чтобы последнюю строку успели прочитать
   sceneTimeout(() => {
     layer.classList.remove('letter-layer--visible');
+    // Финал снова на звёздном небе — возвращаем анимацию звёзд
+    const sky = document.getElementById('sky');
+    if (sky) sky.classList.remove('sky--paused');
     // Плавно гасим музыку последней нотой
     stopMusic(3);
     // Финальный акцент и кнопка перезапуска
@@ -220,13 +231,13 @@ function typewriterEffect(text, elementId, onComplete) {
     }
 
     if (charIndex < line.length) {
-      lineEl.textContent += line[charIndex];
+      // Курсор в конец текущей строки, символ — одним текстовым узлом перед ним.
+      // Так содержимое строки не пересоздаётся на каждую букву.
+      lineEl.appendChild(cursor);
+      lineEl.insertBefore(document.createTextNode(line[charIndex]), cursor);
       // Тихий царапок пера на видимых символах (пробелы молчат)
       if (line[charIndex] !== ' ') playTypingSound();
       charIndex++;
-
-      // Курсор в конце текущей строки
-      lineEl.appendChild(cursor);
 
       // 50–80 мс/символ
       const delay = 50 + Math.random() * 30;

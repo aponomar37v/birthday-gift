@@ -89,6 +89,13 @@ body::before {
   width: 100%;
   position: relative;
   z-index: 1;
+  /* До старта игры скрыт, чтобы заголовок задачи не мелькал под появляющимся меню */
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+
+.container--visible {
+  opacity: 1;
 }
 
 /* ===== Заголовок ===== */
@@ -157,8 +164,10 @@ body::before {
   box-shadow: inset 0 0 6px rgba(80, 120, 200, 0.1);
 }
 
+/* Подсветка при наведении — светлый оверлей вместо filter: brightness()
+   (тот же эффект осветления, но без пересчёта filter) */
 .cell:hover {
-  filter: brightness(1.15);
+  background-image: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08));
 }
 
 /* Подсветка выбранной клетки — золотое свечение */
@@ -203,14 +212,12 @@ body::before {
 /* Кристальные фигуры — космическое свечение */
 .piece--white {
   filter: drop-shadow(0 0 8px rgba(100, 200, 255, 0.9))
-          drop-shadow(0 0 16px rgba(80, 150, 255, 0.5))
-          drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+          drop-shadow(0 0 16px rgba(80, 150, 255, 0.5));
 }
 
 .piece--black {
   filter: drop-shadow(0 0 8px rgba(180, 100, 255, 0.9))
-          drop-shadow(0 0 16px rgba(150, 80, 255, 0.5))
-          drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+          drop-shadow(0 0 16px rgba(150, 80, 255, 0.5));
 }
 
 /* ===== Космическое сообщение (всплывающее) ===== */
@@ -256,19 +263,19 @@ body::before {
   66% { opacity: 0.5; transform: scale(1.1); }
 }
 
-/* Пульсация для драматической паузы: will-change включаем только на время анимации */
+/* Пульсация для драматической паузы: одна золотая тень вместо двух —
+   вдвое меньше пересчётов filter на кадр для всех фигур */
 @keyframes piecePulse {
   0%, 100% {
-    filter: drop-shadow(0 0 10px rgba(255, 215, 0, 0.7)) drop-shadow(0 0 20px rgba(255, 180, 0, 0.4));
+    filter: drop-shadow(0 0 10px rgba(255, 215, 0, 0.7));
   }
   50% {
-    filter: drop-shadow(0 0 28px rgba(255, 215, 0, 1)) drop-shadow(0 0 55px rgba(255, 180, 0, 0.8));
+    filter: drop-shadow(0 0 28px rgba(255, 215, 0, 1));
   }
 }
 
 .board--pause .piece {
   animation: piecePulse 1.2s ease-in-out infinite;
-  will-change: filter;
 }
 
 /* ===== Сюрприз: звёздное небо ===== */
@@ -553,7 +560,6 @@ body::before {
   animation-name: assemblyStarFly;
   animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   animation-fill-mode: forwards;
-  will-change: transform, opacity;
 }
 
 @keyframes assemblyStarFly {
@@ -869,8 +875,8 @@ body::before {
   justify-content: center;
   padding: 24px;
   background: rgba(4, 6, 20, 0.62);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
   z-index: 1100;
   opacity: 0;
   pointer-events: none;
@@ -1061,12 +1067,62 @@ body::before {
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
 }
 
-.minigame__error {
-  color: #ff6b6b;
-  font-size: 1rem;
-  margin-top: 12px;
-  animation: fadeIn 0.3s ease;
+/* Оверлей провала: по центру экрана, затемнение, рестарт кликом по карточке */
+.minigame__fail {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+  background: rgba(3, 6, 18, 0.68);
+}
+
+.minigame__fail--visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.minigame__fail-card {
+  max-width: 440px;
+  padding: 30px 38px;
   text-align: center;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(22, 32, 64, 0.97) 0%, rgba(10, 16, 36, 0.99) 100%);
+  border: 1px solid rgba(255, 90, 90, 0.85);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.6), 0 0 46px rgba(255, 70, 70, 0.55);
+  transition: transform 0.35s ease, box-shadow 0.35s ease;
+}
+
+.minigame__fail-card--ready {
+  cursor: pointer;
+  animation: failCardReady 1.6s ease-in-out infinite;
+}
+
+.minigame__fail-text {
+  color: #eaf1ff;
+  font-size: 1.15rem;
+  line-height: 1.5;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+@keyframes failCardReady {
+  0%, 100% { box-shadow: 0 18px 60px rgba(0, 0, 0, 0.6), 0 0 32px rgba(255, 70, 70, 0.4); }
+  50% { box-shadow: 0 18px 60px rgba(0, 0, 0, 0.6), 0 0 58px rgba(255, 90, 90, 0.75); }
+}
+
+/* Появление карточки провала с ударом */
+.minigame__fail-card--impact {
+  animation: failCardImpact 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+@keyframes failCardImpact {
+  0% { transform: scale(1.14) translateY(-14px); opacity: 0; }
+  60% { transform: scale(1.02) translateY(2px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); }
 }
 
 /* ===== Полоса препятствий ===== */
@@ -1423,6 +1479,18 @@ body::before {
 .mg-cat--duck .mg-cat__head { transform: translateY(5px); }
 .mg-cat--duck .mg-cat__tail { animation: none; transform: rotate(16deg); }
 
+/* Провал: котик спотыкается и заваливается набок */
+.mg-cat--fall {
+  animation: mgCatFall 0.55s ease-in forwards;
+}
+
+@keyframes mgCatFall {
+  0% { transform: rotate(0) translateY(0); }
+  35% { transform: rotate(-16deg) translateY(-8px); }
+  70% { transform: rotate(-30deg) translateY(2px); }
+  100% { transform: rotate(-34deg) translateY(6px); }
+}
+
 /* Котик-победитель: прыгает и сияет золотом */
 .obstacle-game__cat--win {
   z-index: 3;
@@ -1489,6 +1557,7 @@ body::before {
 
 .obstacle-game__obstacle {
   position: absolute;
+  left: 0;
   z-index: 1;
   will-change: transform;
 }
@@ -1498,13 +1567,15 @@ body::before {
 }
 
 .obstacle-game__obstacle--air {
-  bottom: 78px;
+  bottom: 84px;
 }
 
-/* Низкие препятствия (прыжок): объекты крыши */
+/* --- Наземные препятствия (перепрыгнуть) --- */
+/* Силуэт каждого равен хитбоксу, чтобы не было попаданий «об воздух» */
+
 .obstacle-game__obstacle--chimney {
   width: 37px;
-  height: 66px;
+  height: 52px;
   background: repeating-linear-gradient(0deg,
     #7a4a34 0 11px,
     #8a5740 11px 13px
@@ -1512,15 +1583,16 @@ body::before {
   border-radius: 3px 3px 0 0;
 }
 
+/* Колпак трубы — в границах силуэта */
 .obstacle-game__obstacle--chimney::before {
   content: '';
   position: absolute;
-  top: -9px;
-  left: -4px;
-  right: -4px;
-  height: 10px;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 11px;
   background: #5c3524;
-  border-radius: 3px;
+  border-radius: 3px 3px 0 0;
 }
 
 .obstacle-game__obstacle--vent {
@@ -1535,30 +1607,43 @@ body::before {
   box-shadow: inset 0 0 0 3px #2a3140;
 }
 
-.obstacle-game__obstacle--ac {
-  width: 58px;
-  height: 40px;
-  background: #4a5568;
-  border-radius: 6px;
-  box-shadow: inset 0 0 0 3px #333d4d;
+/* Спутниковая тарелка */
+.obstacle-game__obstacle--satellite {
+  width: 48px;
+  height: 46px;
 }
 
-.obstacle-game__obstacle--ac::after {
+.obstacle-game__obstacle--satellite::before {
   content: '';
   position: absolute;
-  right: 7px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 23px;
-  height: 23px;
-  border-radius: 50%;
-  border: 4px solid #2b333f;
+  left: 4px;
+  top: 0;
+  width: 38px;
+  height: 34px;
+  border-radius: 50% 50% 48% 52%;
+  background: radial-gradient(circle at 38% 34%, #dfe8f7 0%, #9fb2d0 55%, #6f83a6 100%);
+  box-shadow: inset 0 0 0 3px #586b8c;
+  transform: rotate(-22deg);
 }
 
-/* Высокие препятствия (присед) */
+.obstacle-game__obstacle--satellite::after {
+  content: '';
+  position: absolute;
+  left: 19px;
+  bottom: 0;
+  width: 9px;
+  height: 17px;
+  background: #6f83a6;
+  border-radius: 2px;
+  box-shadow: 0 0 0 3px rgba(60, 74, 100, 0.55);
+}
+
+/* --- Воздушные препятствия (пригнуться) --- */
+
+/* Бельевая верёвка */
 .obstacle-game__obstacle--laundry {
-  width: 72px;
-  height: 58px;
+  width: 84px;
+  height: 66px;
 }
 
 .obstacle-game__obstacle--laundry::before {
@@ -1566,60 +1651,46 @@ body::before {
   position: absolute;
   left: 0;
   right: 0;
-  top: 6px;
-  height: 3px;
-  background: #cbd5e6;
+  top: 4px;
+  height: 4px;
+  background: #dbe4f2;
+  border-radius: 2px;
 }
 
 .obstacle-game__obstacle--laundry::after {
   content: '';
   position: absolute;
-  left: 9px;
-  top: 9px;
-  width: 55px;
-  height: 40px;
+  left: 4px;
+  top: 8px;
+  width: 76px;
+  height: 58px;
   background: repeating-linear-gradient(90deg,
-    #7fd8ff 0 12px,
-    transparent 12px 17px,
-    #ff9ec4 17px 29px,
-    transparent 29px 34px,
-    #ffd166 34px 46px,
-    transparent 46px 51px,
-    #a0e8b0 51px 63px
+    #7fd8ff 0 14px,
+    transparent 14px 20px,
+    #ff9ec4 20px 34px,
+    transparent 34px 40px,
+    #ffd166 40px 54px,
+    transparent 54px 60px,
+    #a0e8b0 60px 74px
   );
-  border-radius: 0 0 4px 4px;
+  border-radius: 0 0 10px 10px;
+  box-shadow: inset 0 -6px 10px rgba(0, 0, 0, 0.12);
 }
 
-.obstacle-game__obstacle--wire {
-  width: 63px;
-  height: 26px;
-}
-
-.obstacle-game__obstacle--wire::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 26px;
-  border: 4px solid transparent;
-  border-top-color: #9aa7bd;
-  border-radius: 50%;
-}
-
+/* Голубь */
 .obstacle-game__obstacle--bird {
-  width: 40px;
-  height: 32px;
-  background: radial-gradient(ellipse 14px 10px at 50% 60%, #cdd7ea 99%, transparent 100%);
+  width: 52px;
+  height: 38px;
+  background: radial-gradient(ellipse 18px 13px at 50% 60%, #cdd7ea 99%, transparent 100%);
 }
 
 .obstacle-game__obstacle--bird::before,
 .obstacle-game__obstacle--bird::after {
   content: '';
   position: absolute;
-  top: 9px;
-  width: 22px;
-  height: 7px;
+  top: 8px;
+  width: 30px;
+  height: 10px;
   background: #cdd7ea;
   border-radius: 50%;
 }
@@ -1634,9 +1705,135 @@ body::before {
   transform: rotate(22deg);
 }
 
-.obstacle-game__retry {
-  margin-top: 8px;
-  display: flex;
+/* Гирлянда с огоньками — низко висит, надо пригнуться */
+.obstacle-game__obstacle--garland {
+  width: 92px;
+  height: 46px;
+}
+
+.obstacle-game__obstacle--garland::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 2px;
+  height: 18px;
+  border-top: 3px solid #cfd8ea;
+  border-radius: 50%;
+}
+
+.obstacle-game__obstacle--garland::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 8px;
+  height: 26px;
+  background:
+    radial-gradient(circle 5px at 10px 8px, #ffd166 99%, transparent 100%),
+    radial-gradient(circle 5px at 26px 15px, #ff9ec4 99%, transparent 100%),
+    radial-gradient(circle 5px at 42px 18px, #7fd8ff 99%, transparent 100%),
+    radial-gradient(circle 5px at 58px 18px, #a0e8b0 99%, transparent 100%),
+    radial-gradient(circle 5px at 74px 15px, #ffd166 99%, transparent 100%);
+  filter: drop-shadow(0 0 5px rgba(255, 214, 120, 0.6));
+}
+
+/* Летучая мышь — качается, ловить момент приседа */
+.obstacle-game__obstacle--bat {
+  width: 48px;
+  height: 34px;
+  background: radial-gradient(ellipse 12px 10px at 50% 55%, #2f3550 99%, transparent 100%);
+}
+
+.obstacle-game__obstacle--bat::before,
+.obstacle-game__obstacle--bat::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  width: 22px;
+  height: 15px;
+  background: #2f3550;
+}
+
+.obstacle-game__obstacle--bat::before {
+  left: 0;
+  border-radius: 62% 22% 40% 40% / 72% 42% 60% 30%;
+  transform: rotate(-8deg);
+  animation: batWingLeft 0.5s ease-in-out infinite alternate;
+  transform-origin: right center;
+}
+
+.obstacle-game__obstacle--bat::after {
+  right: 0;
+  border-radius: 22% 62% 40% 40% / 42% 72% 30% 60%;
+  transform: rotate(8deg);
+  animation: batWingRight 0.5s ease-in-out infinite alternate;
+  transform-origin: left center;
+}
+
+@keyframes batWingLeft {
+  from { transform: rotate(-16deg) scaleY(1); }
+  to { transform: rotate(6deg) scaleY(0.6); }
+}
+
+@keyframes batWingRight {
+  from { transform: rotate(16deg) scaleY(1); }
+  to { transform: rotate(-6deg) scaleY(0.6); }
+}
+
+/* --- Бонус-сердечко --- */
+.obstacle-game__heart {
+  position: absolute;
+  left: 0;
+  width: 26px;
+  height: 26px;
+  z-index: 2;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.obstacle-game__heart--ground { bottom: 72px; }
+.obstacle-game__heart--air { bottom: 138px; }
+
+.obstacle-game__heart-art {
+  display: block;
+  font-size: 1.35rem;
+  line-height: 26px;
+  text-align: center;
+  filter: drop-shadow(0 0 8px rgba(255, 210, 90, 0.75));
+  animation: heartFloat 1.4s ease-in-out infinite;
+}
+
+.obstacle-game__heart--collected .obstacle-game__heart-art {
+  animation: heartCollect 0.34s ease-out forwards;
+}
+
+@keyframes heartFloat {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-6px) scale(1.08); }
+}
+
+@keyframes heartCollect {
+  0% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+
+/* --- Пыль/искры от лап --- */
+.mg-dust {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(220, 228, 245, 0.85);
+  pointer-events: none;
+  z-index: 3;
+  will-change: transform, opacity;
+  animation: mgDust 0.62s ease-out forwards;
+}
+
+@keyframes mgDust {
+  0% { transform: translate(0, 0) scale(1); opacity: 0.9; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(0.3); opacity: 0; }
 }
 
 /* ===== Анимации мини-игры: ночные крыши ===== */
@@ -2036,6 +2233,14 @@ body::before {
 
 /* Небо закрыто непрозрачным слоем мини-игры — звёзды можно не анимировать */
 .sky--paused .sky__star {
+  animation-play-state: paused !important;
+}
+
+/* Непрозрачные слои меню/мини-игры/письма перекрывают звёздный фон body —
+   не крутим его twinkle вхолостую (слой котиков прозрачный — его не трогаем) */
+body:has(.menu-layer--visible)::before,
+body:has(.minigame-layer--visible)::before,
+body:has(.letter-layer--visible)::before {
   animation-play-state: paused !important;
 }
 
