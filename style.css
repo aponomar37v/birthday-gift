@@ -2144,6 +2144,12 @@ body::before {
   z-index: 1006;
 }
 
+/* Стих чуть крупнее прозы; карточка шире, чтобы строки не переносились */
+.letter:not(.letter--prose) {
+  max-width: 560px;
+  --letter-fs: clamp(1.15rem, calc(3.9vh - 5px), 1.95rem);
+}
+
 /* Первое письмо: колонка стиха центрёна, все строки — по одной левой границе */
 .letter:not(.letter--prose) .letter__sheet {
   font-size: var(--letter-fs); /* чтобы em считались от размера письма */
@@ -2168,9 +2174,9 @@ body::before {
   min-height: 1.5em;
 }
 
-/* Пустая строка-строфа — чуть больше воздуха, чем обычная строка */
+/* Пустая строка-строфа: компактнее обычной строки, строфы держатся вместе */
 .letter__line--break {
-  min-height: 1.9em;
+  min-height: 1.4em;
 }
 
 .letter__line--visible {
