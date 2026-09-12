@@ -164,6 +164,8 @@ function startSurprise() {
 
       sceneTimeout(() => {
         showStarrySky();
+        // MUZ-1: тема котиков входит уже на звёздном небе — убираем «дыру» тишины
+        setTheme('cats');
 
         // Этап 4: Сборка котиков из звёзд
         sceneTimeout(() => {
