@@ -254,6 +254,29 @@ function showStarrySky() {
   });
 }
 
+// Общая разметка CSS-котика — используется в сцене котиков и в мини-игре
+function catArtMarkup() {
+  return `
+    <div class="cat__body">
+      <div class="cat__head">
+        <div class="cat__ear cat__ear--left"><div class="cat__ear-inner"></div></div>
+        <div class="cat__ear cat__ear--right"><div class="cat__ear-inner"></div></div>
+        <div class="cat__eye cat__eye--left"></div>
+        <div class="cat__eye cat__eye--right"></div>
+        <div class="cat__nose"></div>
+        <div class="cat__mouth"></div>
+        <div class="cat__whiskers cat__whiskers--left"></div>
+        <div class="cat__whiskers cat__whiskers--right"></div>
+      </div>
+      <div class="cat__paws">
+        <div class="cat__paw cat__paw--left"></div>
+        <div class="cat__paw cat__paw--right"></div>
+      </div>
+      <div class="cat__tail"></div>
+    </div>
+  `;
+}
+
 // ===== Слой 1: Котики со сборкой из звёзд =====
 function showCatsWithStarAssembly() {
   setTheme('cats');
@@ -384,23 +407,7 @@ function showCatsWithStarAssembly() {
     catEl.style.visibility = 'hidden';
     catEl.innerHTML = `
       <div class="cat__tooltip">${cat.tooltip}</div>
-      <div class="cat__body">
-        <div class="cat__head">
-          <div class="cat__ear cat__ear--left"><div class="cat__ear-inner"></div></div>
-          <div class="cat__ear cat__ear--right"><div class="cat__ear-inner"></div></div>
-          <div class="cat__eye cat__eye--left"></div>
-          <div class="cat__eye cat__eye--right"></div>
-          <div class="cat__nose"></div>
-          <div class="cat__mouth"></div>
-          <div class="cat__whiskers cat__whiskers--left"></div>
-          <div class="cat__whiskers cat__whiskers--right"></div>
-        </div>
-        <div class="cat__paws">
-          <div class="cat__paw cat__paw--left"></div>
-          <div class="cat__paw cat__paw--right"></div>
-        </div>
-        <div class="cat__tail"></div>
-      </div>
+      ${catArtMarkup()}
       <div class="cat__flowers">${cat.flowers}</div>
     `;
 

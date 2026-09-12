@@ -994,14 +994,14 @@ body::before {
   pointer-events: none;
   transition: opacity 1s ease;
   background:
-    radial-gradient(ellipse at 50% 45%,
-      rgba(150, 200, 130, 0.20) 0%,
-      transparent 60%
+    radial-gradient(ellipse at 50% 82%,
+      rgba(90, 140, 255, 0.20) 0%,
+      transparent 62%
     ),
     linear-gradient(180deg,
-      #2a3626 0%,
-      #32402c 50%,
-      #3a4a34 100%
+      #05060f 0%,
+      #0a1024 45%,
+      #111a38 100%
     );
 }
 
@@ -1067,14 +1067,14 @@ body::before {
 
 .minigame__title {
   font-size: 1.4rem;
-  color: #fff;
+  color: #eaf1ff;
   margin-bottom: 12px;
   text-align: center;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  text-shadow: 0 2px 14px rgba(90, 140, 255, 0.5);
 }
 
 .minigame__hint {
-  color: rgba(255, 255, 255, 0.82);
+  color: rgba(220, 232, 255, 0.78);
   font-size: 0.95rem;
   margin-bottom: 16px;
   animation: fadeIn 0.5s ease;
@@ -1100,21 +1100,22 @@ body::before {
 .obstacle-game__progress {
   position: relative;
   width: 500px;
-  height: 14px;
-  background: rgba(20, 30, 18, 0.45);
-  border-radius: 7px;
+  height: 16px;
+  background: rgba(10, 18, 40, 0.7);
+  border-radius: 8px;
   overflow: hidden;
-  border: 1px solid rgba(150, 200, 130, 0.3);
+  border: 1px solid rgba(120, 170, 255, 0.35);
+  box-shadow: inset 0 0 12px rgba(80, 130, 255, 0.25);
 }
 
 .obstacle-game__progress-fill {
   height: 100%;
   background: linear-gradient(90deg,
-    #6BBF3B 0%,
-    #D4A017 50%,
-    #FF6B9D 100%
+    #3a7bff 0%,
+    #7fd8ff 55%,
+    #ffd700 100%
   );
-  border-radius: 7px;
+  border-radius: 8px;
   transform: scaleX(0);
   transform-origin: left center;
   will-change: transform;
@@ -1126,7 +1127,6 @@ body::before {
   left: 0;
   transform: translate(-50%, -50%);
   font-size: 1rem;
-  filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3));
   will-change: transform;
 }
 
@@ -1135,36 +1135,77 @@ body::before {
   width: 500px;
   height: 240px;
   background: linear-gradient(180deg,
-    #1a1a3a 0%,
-    #2a2040 15%,
-    #6b4a3a 45%,
-    #c07040 60%,
-    #5a8a30 70%,
-    #3a6a20 85%,
-    #2a5018 100%
+    #05060f 0%,
+    #0a1024 45%,
+    #101a38 78%,
+    #16224a 100%
   );
   border-radius: 12px;
-  border: 2px solid rgba(180, 130, 60, 0.2);
+  border: 2px solid rgba(120, 160, 255, 0.25);
   overflow: hidden;
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.55);
 }
 
-.obstacle-game__track::before {
-  content: '';
+/* Параллакс: далёкие звёзды */
+.roof__stars {
   position: absolute;
-  top: 5px;
+  top: 0;
   left: 0;
   width: 200%;
-  height: 35px;
-  background:
-    radial-gradient(ellipse 60px 20px at 80px 15px, rgba(255,255,255,0.15) 60%, transparent 70%),
-    radial-gradient(ellipse 80px 25px at 220px 10px, rgba(255,255,255,0.12) 60%, transparent 70%),
-    radial-gradient(ellipse 50px 18px at 380px 18px, rgba(255,255,255,0.1) 60%, transparent 70%),
-    radial-gradient(ellipse 70px 22px at 520px 12px, rgba(255,255,255,0.13) 60%, transparent 70%),
-    radial-gradient(ellipse 60px 20px at 680px 16px, rgba(255,255,255,0.11) 60%, transparent 70%);
-  z-index: 0;
+  height: 62%;
+  background-image:
+    radial-gradient(1.5px 1.5px at 24px 28px, #fff, transparent),
+    radial-gradient(1px 1px at 74px 62px, rgba(255,255,255,0.85), transparent),
+    radial-gradient(2px 2px at 128px 40px, #fff, transparent),
+    radial-gradient(1px 1px at 178px 84px, rgba(255,255,255,0.7), transparent),
+    radial-gradient(1.5px 1.5px at 226px 52px, #fff, transparent),
+    radial-gradient(1px 1px at 44px 104px, rgba(255,255,255,0.75), transparent),
+    radial-gradient(1.5px 1.5px at 104px 120px, #fff, transparent),
+    radial-gradient(1px 1px at 200px 16px, rgba(255,255,255,0.8), transparent);
+  background-repeat: repeat-x;
+  background-size: 260px 100%;
+  opacity: 0.85;
   pointer-events: none;
   will-change: transform;
-  animation: cloudDrift 25s linear infinite;
+  animation: roofStarsDrift 40s linear infinite;
+}
+
+/* Луна */
+.roof__moon {
+  position: absolute;
+  top: 18px;
+  right: 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, #fffbe8 0%, #ffe9a8 55%, #e8c96b 100%);
+  box-shadow: 0 0 30px rgba(255, 230, 160, 0.55);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Параллакс: силуэты ночного города */
+.roof__skyline {
+  position: absolute;
+  left: 0;
+  bottom: 32px;
+  width: 200%;
+  height: 120px;
+  background-image:
+    linear-gradient(#0b1330, #0b1330),
+    linear-gradient(#101838, #101838),
+    linear-gradient(#0d1533, #0d1533),
+    radial-gradient(circle 1.5px at 18px 22px, rgba(255, 214, 120, 0.85) 99%, transparent 100%),
+    radial-gradient(circle 1.5px at 60px 46px, rgba(255, 214, 120, 0.65) 99%, transparent 100%),
+    radial-gradient(circle 1.5px at 120px 30px, rgba(150, 200, 255, 0.7) 99%, transparent 100%);
+  background-repeat: repeat-x;
+  background-size: 240px 78px, 150px 56px, 300px 96px, 120px 120px, 120px 120px, 120px 120px;
+  background-position: 0 bottom, 70px bottom, 160px bottom, 0 bottom, 0 bottom, 60px bottom;
+  opacity: 0.9;
+  pointer-events: none;
+  will-change: transform;
+  animation: roofCityDrift 30s linear infinite;
+  z-index: 0;
 }
 
 .obstacle-game__ground {
@@ -1174,55 +1215,66 @@ body::before {
   width: 100%;
   height: 32px;
   background: linear-gradient(180deg,
-    #4a8a28 0%,
-    #3a7020 40%,
-    #2a5818 100%
+    #2b3550 0%,
+    #1c2540 45%,
+    #121a30 100%
   );
-  border-top: 2px solid #6ab040;
-  background-image:
-    repeating-linear-gradient(
-      88deg,
-      transparent,
-      transparent 3px,
-      rgba(106, 176, 64, 0.25) 3px,
-      rgba(106, 176, 64, 0.25) 4px
-    );
+  border-top: 2px solid #4a6a9a;
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.45);
+  z-index: 1;
 }
 
+/* Параллакс: ближняя черепица крыши (быстрый скролл) */
 .obstacle-game__ground::after {
   content: '';
   position: absolute;
   top: 4px;
   left: 0;
   width: 200%;
-  height: 12px;
-  background:
-    radial-gradient(circle 4px at 30px 6px, #FFD700 50%, transparent 55%),
-    radial-gradient(circle 3px at 75px 4px, #FF9999 50%, transparent 55%),
-    radial-gradient(circle 4px at 120px 7px, #FFD700 50%, transparent 55%),
-    radial-gradient(circle 3px at 160px 3px, #FFB6C1 50%, transparent 55%),
-    radial-gradient(circle 4px at 210px 5px, #FFD700 50%, transparent 55%),
-    radial-gradient(circle 3px at 255px 8px, #FF9999 50%, transparent 55%);
+  height: 100%;
+  background: repeating-linear-gradient(92deg,
+    transparent 0 22px,
+    rgba(90, 130, 200, 0.18) 22px 24px,
+    transparent 24px 46px
+  );
   pointer-events: none;
-  opacity: 0.7;
   will-change: transform;
-  animation: flowerScroll 15s linear infinite;
+  animation: roofScroll 6s linear infinite;
 }
 
 .obstacle-game__cat {
   position: absolute;
   left: 60px;
   bottom: 30px;
-  font-size: 2.5rem;
-  z-index: 2;
-  filter: drop-shadow(0 2px 6px rgba(0,0,0,0.4));
+  width: 64px;
+  height: 78px;
+  transform-origin: bottom center;
+  pointer-events: none;
   will-change: transform;
+  z-index: 2;
+}
+
+/* CSS-котик из сцены котиков, уменьшенный и с «бегущим» покачиванием */
+.mg-cat__art {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%) scale(0.64);
+  transform-origin: bottom center;
+  pointer-events: none;
+}
+
+.mg-cat .cat__body {
+  animation: catSway 1.8s ease-in-out infinite;
 }
 
 /* Котик-победитель: прыгает и сияет золотом */
 .obstacle-game__cat--win {
   z-index: 3;
   animation: catWin 0.7s ease-in-out infinite;
+}
+
+.obstacle-game__cat--win .mg-cat__art {
   filter: drop-shadow(0 0 14px rgba(255, 215, 0, 0.95));
 }
 
@@ -1235,8 +1287,7 @@ body::before {
 .obstacle-game__goal {
   position: absolute;
   left: 0;
-  bottom: 30px;
-  font-size: 2.5rem;
+  bottom: 26px;
   z-index: 2;
   opacity: 0;
   transition: opacity 0.3s ease;
@@ -1247,21 +1298,185 @@ body::before {
   opacity: 1;
 }
 
+/* Финиш: подарочная коробка с лентой и бантом */
+.mg-gift {
+  position: relative;
+  width: 44px;
+  height: 40px;
+  background: linear-gradient(180deg, #ff6b9d 0%, #e04d7e 100%);
+  border-radius: 4px;
+  box-shadow: 0 0 20px rgba(255, 120, 170, 0.65);
+}
+
+.mg-gift::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  margin-left: -4px;
+  background: #ffd700;
+}
+
+.mg-gift::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -10px;
+  width: 24px;
+  height: 12px;
+  margin-left: -12px;
+  background:
+    radial-gradient(circle at 26% 60%, #ffd700 0 46%, transparent 47%),
+    radial-gradient(circle at 74% 60%, #ffd700 0 46%, transparent 47%);
+}
+
 .obstacle-game__obstacle {
   position: absolute;
   z-index: 1;
-  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
   will-change: transform;
 }
 
 .obstacle-game__obstacle--ground {
   bottom: 26px;
-  font-size: 2rem;
 }
 
 .obstacle-game__obstacle--air {
   bottom: 55px;
-  font-size: 2.2rem;
+}
+
+/* Низкие препятствия (прыжок): объекты крыши */
+.obstacle-game__obstacle--chimney {
+  width: 26px;
+  height: 46px;
+  background: repeating-linear-gradient(0deg,
+    #7a4a34 0 8px,
+    #8a5740 8px 9px
+  );
+  border-radius: 2px 2px 0 0;
+}
+
+.obstacle-game__obstacle--chimney::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: -3px;
+  right: -3px;
+  height: 7px;
+  background: #5c3524;
+  border-radius: 2px;
+}
+
+.obstacle-game__obstacle--vent {
+  width: 30px;
+  height: 34px;
+  background-color: #3a4256;
+  background-image: repeating-linear-gradient(0deg,
+    transparent 0 4px,
+    rgba(0, 0, 0, 0.35) 4px 5px
+  );
+  border-radius: 4px 4px 0 0;
+  box-shadow: inset 0 0 0 2px #2a3140;
+}
+
+.obstacle-game__obstacle--ac {
+  width: 40px;
+  height: 28px;
+  background: #4a5568;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 2px #333d4d;
+}
+
+.obstacle-game__obstacle--ac::after {
+  content: '';
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 3px solid #2b333f;
+}
+
+/* Высокие препятствия (присед) */
+.obstacle-game__obstacle--laundry {
+  width: 50px;
+  height: 40px;
+}
+
+.obstacle-game__obstacle--laundry::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4px;
+  height: 2px;
+  background: #cbd5e6;
+}
+
+.obstacle-game__obstacle--laundry::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  width: 38px;
+  height: 28px;
+  background: repeating-linear-gradient(90deg,
+    #7fd8ff 0 8px,
+    transparent 8px 12px,
+    #ff9ec4 12px 20px,
+    transparent 20px 24px,
+    #ffd166 24px 32px,
+    transparent 32px 36px,
+    #a0e8b0 36px 44px
+  );
+  border-radius: 0 0 3px 3px;
+}
+
+.obstacle-game__obstacle--wire {
+  width: 44px;
+  height: 18px;
+}
+
+.obstacle-game__obstacle--wire::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 18px;
+  border: 3px solid transparent;
+  border-top-color: #9aa7bd;
+  border-radius: 50%;
+}
+
+.obstacle-game__obstacle--bird {
+  width: 28px;
+  height: 22px;
+  background: radial-gradient(ellipse 10px 7px at 50% 60%, #cdd7ea 99%, transparent 100%);
+}
+
+.obstacle-game__obstacle--bird::before,
+.obstacle-game__obstacle--bird::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  width: 15px;
+  height: 5px;
+  background: #cdd7ea;
+  border-radius: 50%;
+}
+
+.obstacle-game__obstacle--bird::before {
+  left: 0;
+  transform: rotate(-22deg);
+}
+
+.obstacle-game__obstacle--bird::after {
+  right: 0;
+  transform: rotate(22deg);
 }
 
 .obstacle-game__retry {
@@ -1269,13 +1484,18 @@ body::before {
   display: flex;
 }
 
-/* ===== Анимации мини-игры: вечерняя поляна ===== */
-@keyframes cloudDrift {
+/* ===== Анимации мини-игры: ночные крыши ===== */
+@keyframes roofStarsDrift {
   from { transform: translate3d(0, 0, 0); }
   to { transform: translate3d(-50%, 0, 0); }
 }
 
-@keyframes flowerScroll {
+@keyframes roofCityDrift {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+
+@keyframes roofScroll {
   from { transform: translate3d(0, 0, 0); }
   to { transform: translate3d(-50%, 0, 0); }
 }

@@ -48,17 +48,24 @@ function showMinigame() {
   if (sky) sky.classList.add('sky--paused');
 
   layer.innerHTML = `
-    <h2 class="minigame__title">Помоги котику добраться до финиша! 🐱</h2>
-    <p class="minigame__hint">↑ — перепрыгнуть низкие препятствия | ↓ — пригнуться от высоких</p>
+    <h2 class="minigame__title">Помоги котику добраться по крышам! 🐱</h2>
+    <p class="minigame__hint">↑ — перепрыгнуть препятствия | ↓ — пригнуться под высокими</p>
     <div class="obstacle-game" id="obstacleGame">
       <div class="obstacle-game__progress">
         <div class="obstacle-game__progress-fill" id="obstacleProgressFill"></div>
         <div class="obstacle-game__progress-cat">🐱</div>
       </div>
       <div class="obstacle-game__track" id="obstacleGameTrack">
+        <div class="roof__stars"></div>
+        <div class="roof__moon"></div>
+        <div class="roof__skyline"></div>
         <div class="obstacle-game__ground"></div>
-        <div class="obstacle-game__cat" id="obstacleCat">🐱</div>
-        <div class="obstacle-game__goal" id="obstacleGoal">🏁</div>
+        <div class="obstacle-game__cat mg-cat cat--orange" id="obstacleCat">
+          <div class="mg-cat__art">${catArtMarkup()}</div>
+        </div>
+        <div class="obstacle-game__goal" id="obstacleGoal">
+          <div class="mg-gift"></div>
+        </div>
       </div>
     </div>
     <div class="minigame__error" id="minigameError"></div>
@@ -360,16 +367,13 @@ function spawnObstacle() {
 
   // Два типа: низкие (прыжок) и высокие (присед)
   const isGround = Math.random() < 0.55; // 55% низкие, 45% высокие
+  const variants = isGround
+    ? ['chimney', 'vent', 'ac']
+    : ['laundry', 'wire', 'bird'];
+  const variant = variants[Math.floor(Math.random() * variants.length)];
 
-  if (isGround) {
-    el.classList.add('obstacle-game__obstacle--ground');
-    const obstacles = ['🌵', '🪨', '🍄'];
-    el.textContent = obstacles[Math.floor(Math.random() * obstacles.length)];
-  } else {
-    el.classList.add('obstacle-game__obstacle--air');
-    const obstacles = ['🦋', '🐦', '🍃'];
-    el.textContent = obstacles[Math.floor(Math.random() * obstacles.length)];
-  }
+  el.classList.add(isGround ? 'obstacle-game__obstacle--ground' : 'obstacle-game__obstacle--air');
+  el.classList.add(`obstacle-game__obstacle--${variant}`);
 
   // Позиционируем через transform, чтобы не дёргать layout каждый кадр
   const width = minigameState.trackRect ? minigameState.trackRect.width : 0;
