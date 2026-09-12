@@ -903,6 +903,25 @@ function duckMusic(seconds) {
   currentTheme = null;
 }
 
+// MUZ-1: плавно гасит всю музыку и останавливает планировщик (для финала)
+function stopMusic(seconds) {
+  if (!audioContext || !musicGainNode) return;
+
+  const now = audioContext.currentTime;
+  const current = musicGainNode.gain.value;
+  musicGainNode.gain.cancelScheduledValues(now);
+  musicGainNode.gain.setValueAtTime(current, now);
+  musicGainNode.gain.linearRampToValueAtTime(0, now + seconds);
+  currentTheme = null;
+
+  setTimeout(() => {
+    if (schedulerTimer) {
+      clearInterval(schedulerTimer);
+      schedulerTimer = null;
+    }
+  }, seconds * 1000 + 200);
+}
+
 // ===== Одношоты и интерфейсные звуки =====
 // Общий выход для эффектов: своя шина, чтобы не перегружать мастер музыки.
 function sfxOutput() {
@@ -1168,6 +1187,52 @@ function playTypingSound() {
   g.connect(out);
   noise.start(now);
   noise.stop(now + dur + 0.01);
+}
+
+// PISMO-5: мягкий «шелест конверта» при открытии второго письма
+function playEnvelopeSound() {
+  if (!audioContext) return;
+  if (audioContext.state === 'suspended') audioContext.resume();
+
+  const out = sfxOutput();
+  const now = audioContext.currentTime + 0.01;
+  const dur = 0.35;
+
+  // Шелест бумаги: короткий шум с уходящим вверх фильтром
+  const buffer = audioContext.createBuffer(1, Math.ceil(audioContext.sampleRate * dur), audioContext.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+  }
+  const noise = audioContext.createBufferSource();
+  noise.buffer = buffer;
+  const filter = audioContext.createBiquadFilter();
+  filter.type = 'highpass';
+  filter.frequency.setValueAtTime(800, now);
+  filter.frequency.exponentialRampToValueAtTime(2000, now + dur);
+  const gain = audioContext.createGain();
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(0.06, now + 0.04);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  noise.connect(filter);
+  filter.connect(gain);
+  gain.connect(out);
+  noise.start(now);
+  noise.stop(now + dur + 0.02);
+
+  // Тихий колокольчик — «письмо раскрылось»
+  const osc = audioContext.createOscillator();
+  const og = audioContext.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(880, now + 0.12);
+  osc.frequency.exponentialRampToValueAtTime(1174.66, now + 0.3);
+  og.gain.setValueAtTime(0.0001, now + 0.12);
+  og.gain.linearRampToValueAtTime(0.07, now + 0.15);
+  og.gain.exponentialRampToValueAtTime(0.0001, now + 0.8);
+  osc.connect(og);
+  og.connect(out);
+  osc.start(now + 0.12);
+  osc.stop(now + 0.85);
 }
 
 // Автозапуск музыки при первом действии пользователя (обходит autoplay-политику)

@@ -1402,6 +1402,64 @@ body::before {
   z-index: 1002;
 }
 
+.letter__more--leaving {
+  opacity: 0;
+  transform: scale(0.9);
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+
+/* OBSH-3: подсказка о пропуске печати */
+.letter__hint {
+  margin-top: 12px;
+  font-size: 0.95rem;
+  color: rgba(255, 245, 230, 0.6);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  pointer-events: none;
+}
+
+.letter__hint--visible {
+  opacity: 1;
+}
+
+/* PISMO-6 / OBSH-2: финальный акцент и перезапуск */
+.letter-finale {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  z-index: 1005;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.4s ease;
+  text-align: center;
+}
+
+.letter-finale--visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.letter-finale__heart {
+  font-size: 3.4rem;
+  animation: decorFloat 3s ease-in-out infinite;
+}
+
+.letter-finale__text {
+  margin: 0;
+  font-family: var(--font-handwritten);
+  font-size: 2rem;
+  color: #fff5e6;
+  text-shadow: 0 2px 20px rgba(255, 215, 0, 0.4);
+}
+
+.letter-finale__replay {
+  z-index: 1006;
+}
+
 .letter__text {
   font-family: var(--font-handwritten);
   font-size: 1.5rem;
