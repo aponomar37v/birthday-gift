@@ -1956,7 +1956,8 @@ body::before {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
+  overflow-y: auto;
   z-index: 1000;
   opacity: 0;
   pointer-events: none;
@@ -1998,8 +1999,8 @@ body::before {
 }
 
 .letter {
-  /* Масштаб письма по высоте окна: на низком окне мельче, на высоком — как сейчас */
-  --letter-fs: clamp(1.05rem, calc(3.2vh - 4px), 1.65rem);
+  /* Масштаб письма по высоте окна: крупнее на высоких окнах, мельче на низких */
+  --letter-fs: clamp(1.1rem, calc(3.6vh - 5px), 1.85rem);
   max-width: 500px;
   width: 90%;
   background:
@@ -2076,7 +2077,7 @@ body::before {
 }
 
 .letter--prose .letter__signature {
-  color: #4a6fa5;
+  color: #35548a;
 }
 
 .letter--prose .letter__cursor {
@@ -2168,7 +2169,9 @@ body::before {
   font-style: italic;
   font-family: var(--font-handwritten);
   font-size: calc(var(--letter-fs) * 0.97);
-  color: #c07040;
+  font-weight: 600;
+  color: #8a3f1e;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 @keyframes catSway {
