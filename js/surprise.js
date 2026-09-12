@@ -33,7 +33,7 @@ function startSurprise() {
   document.body.appendChild(dim);
   requestAnimationFrame(() => dim.classList.add('surprise-dim--visible'));
 
-  // Пауза 2.5 сек перед взрывом
+  // Драматическая пауза перед взрывом
   sceneTimeout(() => {
     // Убираем пульсацию паузы
     boardElement.classList.remove('board--pause');
@@ -168,10 +168,10 @@ function startSurprise() {
         // Этап 4: Сборка котиков из звёзд
         sceneTimeout(() => {
           showCatsWithStarAssembly();
-        }, 2500);
+        }, 1600);
       }, 800);
-    }, 5500);
-  }, 2500); // Драматическая пауза 2.5 сек
+    }, 4800);
+  }, 1800); // KOT-1: сокращённая драматическая пауза
 }
 
 // ===== Создание искр-частиц =====
@@ -507,8 +507,10 @@ function showCatsWithStarAssembly() {
 
   // Кнопка «Хочу ещё!» — ведёт к мини-игре
   document.getElementById('btnMore').addEventListener('click', () => {
-    layer.classList.remove('cats-layer--visible');
-    sceneTimeout(() => showMinigame(), 500);
+    // MINI-2: звук перехода
+    playMinigameTransitionSound();
+    // MINI-1: ждём полного затухания котиков (0.8 с), затем показываем мини-игру
+    transitionToScene(layer, 'cats-layer--visible', showMinigame, 900);
   });
 }
 

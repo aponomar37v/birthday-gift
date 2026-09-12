@@ -789,6 +789,53 @@ function playLetterTransition(duration) {
   hit.stop(end + 1.3);
 }
 
+// MINI-2: короткий восходящий «ву-ух» перехода к мини-игре
+function playMinigameTransitionSound() {
+  if (!audioContext) return;
+  if (audioContext.state === 'suspended') audioContext.resume();
+
+  const out = sfxOutput();
+  const now = audioContext.currentTime + 0.01;
+  const dur = 0.5;
+
+  // Шумовой свип вверх через раскрывающийся фильтр
+  const buffer = audioContext.createBuffer(1, Math.ceil(audioContext.sampleRate * dur), audioContext.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+  }
+  const noise = audioContext.createBufferSource();
+  noise.buffer = buffer;
+  const filter = audioContext.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(400, now);
+  filter.frequency.exponentialRampToValueAtTime(2600, now + dur);
+  filter.Q.value = 1.2;
+  const gain = audioContext.createGain();
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(0.09, now + 0.05);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  noise.connect(filter);
+  filter.connect(gain);
+  gain.connect(out);
+  noise.start(now);
+  noise.stop(now + dur + 0.02);
+
+  // Финальный блип — «включаем» мини-игру
+  const osc = audioContext.createOscillator();
+  const og = audioContext.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(660, now + dur * 0.8);
+  osc.frequency.exponentialRampToValueAtTime(990, now + dur);
+  og.gain.setValueAtTime(0.0001, now + dur * 0.8);
+  og.gain.linearRampToValueAtTime(0.08, now + dur * 0.85);
+  og.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.15);
+  osc.connect(og);
+  og.connect(out);
+  osc.start(now + dur * 0.8);
+  osc.stop(now + dur + 0.2);
+}
+
 // MUZ-19: «крадущийся» переход к котикам — пиццикато-арфа в C-dur и лёгкая дробь
 function playCatsTransitionSound() {
   if (!audioContext) return;

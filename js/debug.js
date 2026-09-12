@@ -111,6 +111,12 @@ function clearSceneTimers() {
   sceneTimers.clear();
 }
 
+// OBSH-1: прячет слой сцены и запускает показ следующей после его затухания
+function transitionToScene(layer, visibleClass, showFn, fadeMs) {
+  if (layer) layer.classList.remove(visibleClass);
+  sceneTimeout(showFn, fadeMs);
+}
+
 // Сброс всех сцен: скрывает и очищает слои, убирает «висящие» элементы body
 function resetAllScenes() {
   clearSceneTimers();
