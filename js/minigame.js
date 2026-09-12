@@ -60,8 +60,21 @@ function showMinigame() {
         <div class="roof__moon"></div>
         <div class="roof__skyline"></div>
         <div class="obstacle-game__ground"></div>
-        <div class="obstacle-game__cat mg-cat cat--orange" id="obstacleCat">
-          <div class="mg-cat__art">${catArtMarkup()}</div>
+        <div class="obstacle-game__cat mg-cat" id="obstacleCat">
+          <div class="mg-cat__art">
+            <div class="mg-cat__tail"></div>
+            <div class="mg-cat__leg mg-cat__leg--back-far"></div>
+            <div class="mg-cat__leg mg-cat__leg--front-far"></div>
+            <div class="mg-cat__body"></div>
+            <div class="mg-cat__head">
+              <div class="mg-cat__ear"></div>
+              <div class="mg-cat__eye"></div>
+              <div class="mg-cat__nose"></div>
+              <div class="mg-cat__whiskers"></div>
+            </div>
+            <div class="mg-cat__leg mg-cat__leg--back-near"></div>
+            <div class="mg-cat__leg mg-cat__leg--front-near"></div>
+          </div>
         </div>
         <div class="obstacle-game__goal" id="obstacleGoal">
           <div class="mg-gift"></div>
@@ -121,6 +134,7 @@ function doJump() {
   if (!minigameState || minigameState.catAction !== null) return;
   minigameState.catAction = 'jump';
   minigameState.catActionElapsed = 0;
+  setCatPose('mg-cat--jump');
   // MINI-1: звук прыжка
   playCatJumpSound();
 }
@@ -129,8 +143,17 @@ function doDuck() {
   if (!minigameState || minigameState.catAction !== null) return;
   minigameState.catAction = 'duck';
   minigameState.catActionElapsed = 0;
+  setCatPose('mg-cat--duck');
   // MINI-1: звук приседа
   playCatDuckSound();
+}
+
+// Переключение позы котика (бег / прыжок / присед)
+function setCatPose(pose) {
+  const cat = minigameEls.cat;
+  if (!cat) return;
+  cat.classList.remove('mg-cat--jump', 'mg-cat--duck');
+  if (pose) cat.classList.add(pose);
 }
 
 function gameLoop(timestamp) {
@@ -225,13 +248,14 @@ function updateCatPosition(dt) {
   if (state.catAction === 'jump') {
     // Парабола: 0 → -jumpHeight → 0 за DURATION мс
     const progress = Math.min(elapsed / DURATION, 1);
-    const jumpHeight = 55;
+    const jumpHeight = 78;
     state.catY = -jumpHeight * Math.sin(progress * Math.PI);
 
     if (progress >= 1) {
       state.catY = 0;
       state.catAction = null;
       state.catActionElapsed = 0;
+      setCatPose(null);
     }
   } else if (state.catAction === 'duck') {
     // Присед: масштаб 1 → 0.45 → 1
@@ -248,6 +272,7 @@ function updateCatPosition(dt) {
       state.catScaleY = 1;
       state.catAction = null;
       state.catActionElapsed = 0;
+      setCatPose(null);
     }
   }
 }
@@ -350,7 +375,7 @@ function checkCollisions() {
 
     // Наземное препятствие: нужно именно перепрыгнуть
     if (catBottom <= obsCY - obsHalfH || catTop >= obsCY + obsHalfH) continue;
-    if (state.catY < -30) continue; // Перепрыгнул
+    if (state.catY < -42) continue; // Перепрыгнул
     gameOver();
     return;
   }
@@ -388,7 +413,7 @@ function spawnObstacle() {
     type: isGround ? 'ground' : 'air',
     width: el.offsetWidth,
     height: el.offsetHeight,
-    bottomPx: isGround ? 26 : 55,
+    bottomPx: isGround ? 38 : 78,
   });
 }
 
@@ -438,6 +463,7 @@ function showFinishCelebration() {
   // Акцент на котике-победителе: прыжок и золотое сияние
   const cat = document.getElementById('obstacleCat');
   if (cat) {
+    setCatPose(null);
     cat.style.transform = '';
     cat.classList.add('obstacle-game__cat--win');
   }
@@ -571,7 +597,10 @@ function resetMinigame() {
 
   // Сбросить котика
   const cat = minigameEls.cat;
-  if (cat) cat.style.transform = '';
+  if (cat) {
+    cat.style.transform = '';
+    cat.classList.remove('mg-cat--jump', 'mg-cat--duck', 'obstacle-game__cat--win');
+  }
 
   // Пересоздать state
   minigameState = createMinigameState();
