@@ -80,9 +80,6 @@ function updateHighlights() {
 // ===== 3 задачки на мат =====
 const PUZZLES = [
   {
-    id: 1,
-    name: 'Первый мат',
-    description: 'Найди ход, который ставит мат чёрному королю.',
     board: [
       // row 0 = rank 8
       [null, null, null, null, null, null, { type: 'K', color: 'b' }, null],
@@ -101,9 +98,6 @@ const PUZZLES = [
     extraPieces: [{ type: 'R', color: 'w', row: 1, col: 0 }],
   },
   {
-    id: 2,
-    name: 'Мат посложнее',
-    description: 'Ладья может поставить мат издалека. Слон и ферзь прикроют отступление.',
     board: [
       // row 0 = rank 8
       [null, null, null, null, null, null, null, { type: 'K', color: 'b' }],
@@ -121,9 +115,6 @@ const PUZZLES = [
     extraPieces: [{ type: 'R', color: 'w', row: 7, col: 0 }],
   },
   {
-    id: 3,
-    name: 'Сложный мат',
-    description: 'Ладья может поставить мат с дальней дистанции.',
     board: [
       Array(8).fill(null),
       Array(8).fill(null),
@@ -293,7 +284,7 @@ function makeMove(fromRow, fromCol, toRow, toCol) {
   }
 }
 
-// SHAH-1: плавная смена задачи — попап гаснет, доска растворяется и проявляется
+// Плавная смена задачи — попап гаснет, доска растворяется и проявляется
 function advanceAfterCheckmate() {
   const isLast = currentPuzzleIndex >= PUZZLES.length - 1;
   const boardElement = document.getElementById('board');

@@ -1,10 +1,10 @@
 // ===== СЮРПРИЗ-ЦЕПОЧКА =====
 function startSurprise() {
-  // KOT-5: низкий гул и приглушение вальса на пороге перехода
+  // Низкий гул и приглушение вальса на пороге перехода
   playCatsTransitionSound();
   duckMusic(0.8);
 
-  // SHAH-1: заголовок задачи гаснет вместе с началом перехода
+  // Заголовок задачи гаснет вместе с началом перехода
   const taskIndicator = document.getElementById('taskIndicator');
   if (taskIndicator) {
     taskIndicator.style.transition = 'opacity 0.8s ease';
@@ -164,7 +164,7 @@ function startSurprise() {
 
       sceneTimeout(() => {
         showStarrySky();
-        // MUZ-1: тема котиков входит уже на звёздном небе — убираем «дыру» тишины
+        // Тема котиков входит уже на звёздном небе — убираем «дыру» тишины
         setTheme('cats');
 
         // Этап 4: Сборка котиков из звёзд
@@ -173,7 +173,7 @@ function startSurprise() {
         }, 1600);
       }, 800);
     }, 4800);
-  }, 1800); // KOT-1: сокращённая драматическая пауза
+  }, 1800); // сокращённая драматическая пауза
 }
 
 // ===== Создание искр-частиц =====
@@ -376,7 +376,7 @@ function showCatsWithStarAssembly() {
       greetingTimer = null;
       if (viewedCats.size >= totalCats) return;
       if (greetingEl) greetingEl.classList.add('cats-layer__greeting--visible');
-      // MUZ-6: праздничный перезвон вместе с появлением поздравления
+      // Праздничный перезвон вместе с появлением поздравления
       playGreetingChime();
     }, 2000);
   }
@@ -516,9 +516,9 @@ function showCatsWithStarAssembly() {
 
   // Кнопка «Хочу ещё!» — ведёт к мини-игре
   document.getElementById('btnMore').addEventListener('click', () => {
-    // MINI-2: звук перехода
+    // Звук перехода
     playMinigameTransitionSound();
-    // MINI-1: ждём полного затухания котиков (0.8 с), затем показываем мини-игру
+    // Ждём полного затухания котиков (0.8 с), затем показываем мини-игру
     transitionToScene(layer, 'cats-layer--visible', showMinigame, 900);
   });
 }

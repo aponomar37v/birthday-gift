@@ -10,19 +10,12 @@
 /* ===== CSS-переменные ===== */
 :root {
   /* Космическая тема */
-  --color-bg: #0a0a1a;
   --color-bg-gradient: linear-gradient(180deg, #0a0a1a 0%, #0d1525 50%, #0a1530 100%);
   --color-light-square: #7a8ab0;
   --color-dark-square: #2a3050;
   --color-cell-glow: rgba(100, 150, 255, 0.15);
-  --color-white-piece: #ffffff;
-  --color-black-piece: #1a1a2e;
   --color-piece-shadow: rgba(0, 0, 0, 0.4);
-  --color-highlight: rgba(255, 215, 0, 0.5);
-  --color-valid-move: rgba(100, 220, 100, 0.5);
-  --color-selected: rgba(100, 180, 255, 0.6);
   --color-text: #e8e8e8;
-  --color-text-light: #a0a0b0;
 
   /* Размеры (адаптивные) */
   --board-size: min(480px, 85vw);
@@ -34,13 +27,9 @@
   --font-handwritten: 'Caveat', cursive;
 
   /* Скругления */
-  --radius-sm: 4px;
-  --radius-md: 8px;
   --radius-lg: 16px;
 
   /* Тени */
-  --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
@@ -130,6 +119,7 @@ body::before {
 /* ===== Доска ===== */
 .board-wrapper {
   flex-shrink: 0;
+  position: relative;
 }
 
 .board {
@@ -223,11 +213,6 @@ body::before {
           drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
 }
 
-/* Плавное перемещение при ходе */
-.cell .piece {
-  transition: transform 0.2s ease, scale 0.15s ease;
-}
-
 /* ===== Космическое сообщение (всплывающее) ===== */
 .cosmic-popup {
   position: fixed;
@@ -269,11 +254,6 @@ body::before {
   0%, 100% { opacity: 0.2; transform: scale(0.8); }
   33% { opacity: 0.9; transform: scale(1.4); }
   66% { opacity: 0.5; transform: scale(1.1); }
-}
-
-/* ===== Обёртка доски ===== */
-.board-wrapper {
-  position: relative;
 }
 
 /* Пульсация для драматической паузы: will-change включаем только на время анимации */
@@ -449,7 +429,7 @@ body::before {
   transform: translateY(0) scale(1);
 }
 
-/* 5.2: сияющий золотой градиент с переливом */
+/* Сияющий золотой градиент с переливом */
 .cats-layer__greeting-shimmer {
   background: linear-gradient(90deg,
     #c8901a 0%,
@@ -1010,7 +990,7 @@ body::before {
   pointer-events: auto;
 }
 
-/* 5.4: надпись «ФИНИШ» и конфетти-взрыв на финише */
+/* Надпись «ФИНИШ» и конфетти-взрыв на финише */
 .finish-title {
   position: absolute;
   top: 50%;
@@ -1708,7 +1688,7 @@ body::before {
   pointer-events: auto;
 }
 
-/* MINI-2: белая вспышка, из которой выступает письмо */
+/* Белая вспышка, из которой выступает письмо */
 .letter-flash {
   position: fixed;
   inset: 0;
@@ -1803,7 +1783,7 @@ body::before {
   transition: opacity 0.4s ease, transform 0.4s ease;
 }
 
-/* PISMO-6 / OBSH-2: финальный акцент и перезапуск */
+/* Финальный акцент и перезапуск */
 .letter-finale {
   position: fixed;
   inset: 0;
@@ -1848,7 +1828,7 @@ body::before {
   color: #5c3d2e;
 }
 
-/* 4.1: каждая строка мягко проявляется перед печатью */
+/* Каждая строка мягко проявляется перед печатью */
 .letter__line {
   opacity: 0;
   transform: translateY(6px);
@@ -2027,7 +2007,7 @@ body::before {
   display: block;
 }
 
-/* ===== Оптимизация анимаций (5.6) ===== */
+/* ===== Оптимизация анимаций ===== */
 /* will-change включаем точечно — только на время анимации, чтобы не держать GPU-слои постоянно */
 .finish-title--visible {
   will-change: transform, opacity;

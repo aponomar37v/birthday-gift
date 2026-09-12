@@ -1,4 +1,4 @@
-// ===== Дебаг-режим (5.1 + OBSH-1) =====
+// ===== Дебаг-режим =====
 let debugMode = false;
 let debugCodeBuffer = '';
 
@@ -53,7 +53,7 @@ function toggleDebugMode() {
 
 function enterDebugMode() {
   // Пропускаем меню и задачи: прячем всё лишнее
-  if (typeof hideMainMenu === 'function') hideMainMenu();
+  hideMainMenu();
 
   const boardElement = document.getElementById('board');
   boardElement.style.transition = 'none';
@@ -92,7 +92,7 @@ function debugPlayScene(key) {
   sceneTimeout(() => scene.show(), 150);
 }
 
-// ===== Реестр таймеров сцен (OBSH-2) =====
+// ===== Реестр таймеров сцен =====
 // Сценарные таймеры складываются сюда, чтобы при сбросе сцены отменить «висящие»
 // колбэки: иначе они трогают удалённые слои и запускают звуки вне сцены.
 const sceneTimers = new Set();
@@ -111,7 +111,7 @@ function clearSceneTimers() {
   sceneTimers.clear();
 }
 
-// OBSH-1: прячет слой сцены и запускает показ следующей после его затухания
+// Прячет слой сцены и запускает показ следующей после его затухания
 function transitionToScene(layer, visibleClass, showFn, fadeMs) {
   if (layer) layer.classList.remove(visibleClass);
   sceneTimeout(showFn, fadeMs);
@@ -122,7 +122,7 @@ function resetAllScenes() {
   clearSceneTimers();
 
   // Останавливаем мини-игру, если она запущена
-  if (typeof cleanupMinigame === 'function') cleanupMinigame();
+  cleanupMinigame();
 
   ['catsLayer', 'minigameLayer', 'letterLayer'].forEach((id) => {
     const layer = document.getElementById(id);

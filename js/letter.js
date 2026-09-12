@@ -36,7 +36,7 @@ function createFloatingDecor() {
 }
 
 // Тексты писем: первое — стих, второе — проза.
-// Заглушки, чтобы посмотреть поток; реальные тексты вставим позже (PISMO-1, PISMO-2).
+// Заглушки, чтобы посмотреть поток; реальные тексты вставим позже.
 const LETTER_POEM = `Дорогая Туточка 💖
 
 Сегодня день особенный —
@@ -102,7 +102,7 @@ function openSecondLetter() {
   const current = layer ? layer.querySelector('.letter') : null;
   if (!layer || !current) return;
 
-  // PISMO-5: звук раскрываемого конверта
+  // Звук раскрываемого конверта
   playEnvelopeSound();
 
   // Кнопка мягко уходит, а не пропадает мгновенно
@@ -154,14 +154,14 @@ function endLetterScene() {
   // Пауза, чтобы последнюю строку успели прочитать
   sceneTimeout(() => {
     layer.classList.remove('letter-layer--visible');
-    // MUZ-1: плавно гасим музыку последней нотой
+    // Плавно гасим музыку последней нотой
     stopMusic(3);
-    // PISMO-6 / OBSH-2: финальный акцент и кнопка перезапуска
+    // Финальный акцент и кнопка перезапуска
     showLetterFinale();
   }, 2500);
 }
 
-// PISMO-6 / OBSH-2: финальный акцент на звёздном небе и перезапуск
+// Финальный акцент на звёздном небе и перезапуск
 function showLetterFinale() {
   if (document.querySelector('.letter-finale')) return;
 
@@ -188,7 +188,7 @@ function typewriterEffect(text, elementId, onComplete) {
 
   const lines = text.split('\n');
 
-  // 4.1: каждая строка — отдельный блок, который мягко проявляется
+  // Каждая строка — отдельный блок, который мягко проявляется
   element.innerHTML = '';
   const lineEls = lines.map(() => {
     const lineEl = document.createElement('div');
@@ -221,7 +221,7 @@ function typewriterEffect(text, elementId, onComplete) {
 
     if (charIndex < line.length) {
       lineEl.textContent += line[charIndex];
-      // PISMO-2: тихий царапок пера на видимых символах (пробелы молчат)
+      // Тихий царапок пера на видимых символах (пробелы молчат)
       if (line[charIndex] !== ' ') playTypingSound();
       charIndex++;
 

@@ -1,4 +1,4 @@
-// ===== Музыка: сказочный вальс со слоями и своим темпом у сцен (MUZ-1..3) =====
+// ===== Музыка: сказочный вальс со слоями и своим темпом у сцен =====
 let audioContext = null;
 let musicGainNode = null;    // мастер-громкость музыки
 let sfxGain = null;          // шина одношотов и интерфейсных звуков
@@ -606,7 +606,7 @@ function playCheckmateChime() {
   }, 2000);
 }
 
-// MUZ-23: перезвон поздравления цитирует мотив новой темы котиков — «кот прыгает»
+// Перезвон поздравления цитирует мотив новой темы котиков — «кот прыгает»
 function playGreetingChime() {
   if (!audioContext) return;
   if (audioContext.state === 'suspended') audioContext.resume();
@@ -674,7 +674,7 @@ function playGreetingChime() {
   }, 3000);
 }
 
-// MINI-1: восходящая гамма в момент, когда открывается финиш
+// Восходящая гамма в момент, когда открывается финиш
 function playFinishFanfare() {
   if (!audioContext) return;
   if (audioContext.state === 'suspended') audioContext.resume();
@@ -710,7 +710,7 @@ function playFinishFanfare() {
   }, 2500);
 }
 
-// MINI-1: светлый аккорд в момент «ФИНИШа» и конфетти
+// Светлый аккорд в момент «ФИНИШа» и конфетти
 function playFinishChord() {
   if (!audioContext) return;
   if (audioContext.state === 'suspended') audioContext.resume();
@@ -743,7 +743,7 @@ function playFinishChord() {
   }, 2600);
 }
 
-// MINI-2: крешендо-ризер перед письмом + мягкий низкий удар в кульминации.
+// Крешендо-ризер перед письмом + мягкий низкий удар в кульминации.
 // duration — длительность нарастания в секундах (удар звучит в её конце).
 function playLetterTransition(duration) {
   if (!audioContext) return;
@@ -789,7 +789,7 @@ function playLetterTransition(duration) {
   hit.stop(end + 1.3);
 }
 
-// MINI-2: короткий восходящий «ву-ух» перехода к мини-игре
+// Короткий восходящий «ву-ух» перехода к мини-игре
 function playMinigameTransitionSound() {
   if (!audioContext) return;
   if (audioContext.state === 'suspended') audioContext.resume();
@@ -836,7 +836,7 @@ function playMinigameTransitionSound() {
   osc.stop(now + dur + 0.2);
 }
 
-// MUZ-19: «крадущийся» переход к котикам — пиццикато-арфа в C-dur и лёгкая дробь
+// «Крадущийся» переход к котикам — пиццикато-арфа в C-dur и лёгкая дробь
 function playCatsTransitionSound() {
   if (!audioContext) return;
   if (audioContext.state === 'suspended') audioContext.resume();
@@ -903,7 +903,7 @@ function duckMusic(seconds) {
   currentTheme = null;
 }
 
-// MUZ-1: плавно гасит всю музыку и останавливает планировщик (для финала)
+// Плавно гасит всю музыку и останавливает планировщик (для финала)
 function stopMusic(seconds) {
   if (!audioContext || !musicGainNode) return;
 
@@ -928,7 +928,7 @@ function sfxOutput() {
   return sfxGain || audioContext.destination;
 }
 
-// MUZ-13: короткие звуки ходов в шахматах
+// Короткие звуки ходов в шахматах
 function playChessSound(kind) {
   if (!audioContext) return;
   if (audioContext.state === 'suspended') audioContext.resume();
@@ -969,7 +969,7 @@ function playChessSound(kind) {
   }
 }
 
-// MINI-1: короткий упругий «бойнг» прыжка котика
+// Короткий упругий «бойнг» прыжка котика
 function playCatJumpSound() {
   if (!audioContext) return;
   if (audioContext.state === 'suspended') audioContext.resume();
@@ -1005,7 +1005,7 @@ function playCatJumpSound() {
   tick.stop(now + 0.06);
 }
 
-// MINI-1: мягкий уход вниз — котик пригнулся
+// Мягкий уход вниз — котик пригнулся
 function playCatDuckSound() {
   if (!audioContext) return;
   if (audioContext.state === 'suspended') audioContext.resume();
@@ -1157,7 +1157,7 @@ function playCatLandSound() {
   noise.stop(now + dur + 0.01);
 }
 
-// PISMO-2: тихий «царапок» пера под печатный эффект письма
+// Тихий «царапок» пера под печатный эффект письма
 function playTypingSound() {
   if (!audioContext) return;
   if (audioContext.state === 'suspended') audioContext.resume();
@@ -1189,7 +1189,7 @@ function playTypingSound() {
   noise.stop(now + dur + 0.01);
 }
 
-// PISMO-5: мягкий «шелест конверта» при открытии второго письма
+// Мягкий «шелест конверта» при открытии второго письма
 function playEnvelopeSound() {
   if (!audioContext) return;
   if (audioContext.state === 'suspended') audioContext.resume();

@@ -7,7 +7,6 @@ let minigameLastTime = 0;
 
 // Кэш DOM-элементов сцены (чтобы не искать их каждый кадр)
 let minigameEls = {
-  layer: null,
   track: null,
   cat: null,
   goal: null,
@@ -88,7 +87,6 @@ function showMinigame() {
 
   // Кэшируем элементы сцены один раз
   minigameEls = {
-    layer: layer,
     track: document.getElementById('obstacleGameTrack'),
     cat: document.getElementById('obstacleCat'),
     goal: document.getElementById('obstacleGoal'),
@@ -135,7 +133,7 @@ function doJump() {
   minigameState.catAction = 'jump';
   minigameState.catActionElapsed = 0;
   setCatPose('mg-cat--jump');
-  // MINI-1: звук прыжка
+  // Звук прыжка
   playCatJumpSound();
 }
 
@@ -144,7 +142,7 @@ function doDuck() {
   minigameState.catAction = 'duck';
   minigameState.catActionElapsed = 0;
   setCatPose('mg-cat--duck');
-  // MINI-1: звук приседа
+  // Звук приседа
   playCatDuckSound();
 }
 
@@ -186,7 +184,7 @@ function gameLoop(timestamp) {
     if (state.progress >= 100) {
       state.finishing = true;
       if (minigameEls.goal) minigameEls.goal.classList.add('obstacle-game__goal--visible');
-      // MINI-1: восходящая гамма на финише
+      // Восходящая гамма на финише
       playFinishFanfare();
     }
   } else {
@@ -446,12 +444,12 @@ function gameOver() {
   }, 500);
 }
 
-// 5.4: крупная надпись «ФИНИШ» + конфетти-взрыв на финише мини-игры
+// Крупная надпись «ФИНИШ» + конфетти-взрыв на финише мини-игры
 function showFinishCelebration() {
   const layer = document.getElementById('minigameLayer');
   if (!layer) return;
 
-  // MINI-1: аккорд в момент «ФИНИШа» и конфетти
+  // Аккорд в момент «ФИНИШа» и конфетти
   playFinishChord();
 
   const finish = document.createElement('div');
@@ -514,14 +512,14 @@ function minigameWin() {
   const errorEl = document.getElementById('minigameError');
   if (errorEl) errorEl.textContent = '';
 
-  // 5.4: празднование финиша
+  // Празднование финиша
   showFinishCelebration();
 
   // +3 с на празднование, затем — плавный переход к письму
   sceneTimeout(startLetterTransition, 3000);
 }
 
-// MINI-2: переход к письму — крешендо, короткая вспышка,
+// Переход к письму — крешендо, короткая вспышка,
 // пауза-интрига на звёздном небе и лишь затем проявление письма
 function startLetterTransition() {
   const RISER = 3000;      // крешендо-ризер и низкий удар в кульминации
@@ -530,7 +528,7 @@ function startLetterTransition() {
   const FLASH_OUT = 500;   // белое быстро уходит
   const PAUSE = 1200;      // пауза-интрига перед письмом
   playLetterTransition(RISER / 1000);
-  // MUZ-8: приглушаем музыку мини-игры сразу — на всё время крешендо
+  // Приглушаем музыку мини-игры сразу — на всё время крешендо
   duckMusic(RISER / 1000);
 
   const flashStart = RISER - FLASH_IN;
@@ -546,7 +544,7 @@ function startLetterTransition() {
   sceneTimeout(() => showLetter(), letterAt);
 }
 
-// MINI-2: короткая белая вспышка, после которой остаётся пауза
+// Короткая белая вспышка, после которой остаётся пауза
 function showWhiteFlash(fadeInMs, holdMs, fadeOutMs) {
   const flash = document.createElement('div');
   flash.className = 'letter-flash';
