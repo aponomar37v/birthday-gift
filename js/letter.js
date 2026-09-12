@@ -15,6 +15,7 @@ function createFloatingDecor() {
 
   items.forEach((emoji, i) => {
     const el = document.createElement('div');
+    el.className = 'letter-decor';
     el.textContent = emoji;
     el.style.cssText = `
       position: fixed;
@@ -146,6 +147,8 @@ function openSecondLetter() {
 function renderLetter(opts) {
   const layer = document.getElementById('letterLayer');
   if (!layer) return;
+  // На прозе floating-декор приглушается (стиль .letter-layer--prose)
+  layer.classList.toggle('letter-layer--prose', !!opts.prose);
 
   const letter = document.createElement('div');
   letter.className = 'letter' + (opts.prose ? ' letter--prose' : '');

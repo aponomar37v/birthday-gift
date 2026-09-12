@@ -2058,6 +2058,7 @@ body::before {
 
 /* Второе письмо — проза на прохладной бумаге */
 .letter--prose {
+  max-width: 460px;
   background:
     radial-gradient(ellipse at 25% 20%, rgba(180, 210, 255, 0.35) 0%, transparent 55%),
     radial-gradient(ellipse at 80% 70%, rgba(150, 190, 240, 0.28) 0%, transparent 50%),
@@ -2074,6 +2075,15 @@ body::before {
 
 .letter--prose .letter__text {
   color: #2e3d5c;
+  line-height: 1.65;
+}
+
+.letter--prose .letter__line {
+  min-height: 1.65em;
+}
+
+.letter--prose .letter__line--break {
+  min-height: 2.1em;
 }
 
 .letter--prose .letter__signature {
@@ -2082,6 +2092,12 @@ body::before {
 
 .letter--prose .letter__cursor {
   background: #2e3d5c;
+}
+
+/* На холодной бумаге тёплый floating-декор приглушаем */
+.letter-layer--prose .letter-decor {
+  opacity: 0.3 !important;
+  filter: saturate(0.55) brightness(0.95);
 }
 
 /* Кнопка «Открыть второе письмо» под первым письмом */
@@ -2153,6 +2169,18 @@ body::before {
   transform: translateY(0);
 }
 
+/* Первая строка-обращение — чуть крупнее и плотнее */
+.letter__line:first-child {
+  font-size: 1.08em;
+  font-weight: 600;
+}
+
+/* Заключительные строки прозы — курсив и глубже цвет */
+.letter--prose .letter__line:nth-last-child(-n+2) {
+  font-style: italic;
+  color: #1f3557;
+}
+
 .letter__cursor {
   display: inline-block;
   width: 2px;
@@ -2168,10 +2196,24 @@ body::before {
   text-align: right;
   font-style: italic;
   font-family: var(--font-handwritten);
-  font-size: calc(var(--letter-fs) * 0.97);
+  font-size: calc(var(--letter-fs) * 1);
   font-weight: 600;
   color: #8a3f1e;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  transform: rotate(-1.5deg);
+  transform-origin: right center;
+}
+
+/* Тонкая дуга-росчерк под подписью */
+.letter__signature::after {
+  content: '';
+  display: block;
+  width: 62%;
+  height: 8px;
+  margin-left: auto;
+  border-bottom: 2px solid currentColor;
+  border-radius: 50%;
+  opacity: 0.5;
 }
 
 @keyframes catSway {
