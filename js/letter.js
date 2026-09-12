@@ -62,22 +62,6 @@ const LETTER_PROSE = `Дорогая Туточка!
 
 Обнимаю крепко-крепко.`;
 
-// PISMO-4: активная печать текущего письма — для пропуска по клику/клавише
-let activeTypewriter = null;
-
-function skipTyping(e) {
-  if (!activeTypewriter) return;
-  if (e && e.type === 'keydown') {
-    const key = e.key;
-    if (key !== ' ' && key !== 'Spacebar' && key !== 'Escape') return;
-    e.preventDefault();
-  }
-  activeTypewriter();
-}
-
-document.addEventListener('click', skipTyping);
-document.addEventListener('keydown', skipTyping);
-
 function showLetter() {
   setTheme('letter');
   const layer = document.getElementById('letterLayer');
@@ -159,29 +143,11 @@ function renderLetter(opts) {
 
   requestAnimationFrame(() => letter.classList.add('letter--visible'));
 
-  // OBSH-3: подсказка о пропуске печати
-  const hint = document.createElement('div');
-  hint.className = 'letter__hint';
-  hint.textContent = 'Клик или пробел — показать письмо сразу';
-  layer.appendChild(hint);
-  requestAnimationFrame(() => hint.classList.add('letter__hint--visible'));
-
-  typewriterEffect(opts.text, 'letterText', () => {
-    hideLetterHint();
-    if (opts.onComplete) opts.onComplete();
-  });
-}
-
-function hideLetterHint() {
-  const hint = document.querySelector('.letter__hint');
-  if (!hint) return;
-  hint.classList.remove('letter__hint--visible');
-  sceneTimeout(() => hint.remove(), 500);
+  typewriterEffect(opts.text, 'letterText', opts.onComplete);
 }
 
 // Финал: письмо растворяется, остаётся звёздное небо с финальным акцентом
 function endLetterScene() {
-  hideLetterHint();
   const layer = document.getElementById('letterLayer');
   if (!layer) return;
 
@@ -237,40 +203,10 @@ function typewriterEffect(text, elementId, onComplete) {
 
   let lineIndex = 0;
   let charIndex = 0;
-  let timer = null;
-  let finished = false;
-
-  // PISMO-4: мгновенно допечатывает остаток письма
-  function finish() {
-    if (finished) return;
-    finished = true;
-    if (timer) {
-      clearTimeout(timer);
-      timer = null;
-    }
-
-    for (let i = lineIndex; i < lines.length; i++) {
-      const lineEl = lineEls[i];
-      lineEl.textContent = lines[i];
-      lineEl.classList.add('letter__line--visible');
-    }
-    lineIndex = lines.length;
-    charIndex = 0;
-    cursor.remove();
-    if (activeTypewriter === finish) activeTypewriter = null;
-    if (onComplete) onComplete();
-  }
-
-  activeTypewriter = finish;
 
   function type() {
-    timer = null;
-    if (finished) return;
-
     if (lineIndex >= lines.length) {
-      finished = true;
       cursor.remove();
-      if (activeTypewriter === finish) activeTypewriter = null;
       if (onComplete) onComplete();
       return;
     }
@@ -294,12 +230,12 @@ function typewriterEffect(text, elementId, onComplete) {
 
       // 50–80 мс/символ
       const delay = 50 + Math.random() * 30;
-      timer = sceneTimeout(type, delay);
+      sceneTimeout(type, delay);
     } else {
       lineIndex++;
       charIndex = 0;
       // Небольшая пауза перед следующей строкой
-      timer = sceneTimeout(type, line === '' ? 40 : 120);
+      sceneTimeout(type, line === '' ? 40 : 120);
     }
   }
 
