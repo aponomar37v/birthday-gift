@@ -242,9 +242,11 @@ function typewriterEffect(text, elementId, onComplete) {
 
   // Каждая строка — отдельный блок, который мягко проявляется
   element.innerHTML = '';
-  const lineEls = lines.map(() => {
+  const lineEls = lines.map((line) => {
     const lineEl = document.createElement('div');
     lineEl.className = 'letter__line';
+    // Пустая строка-строфа получает чуть больший отступ (см. .letter__line--break)
+    if (line === '') lineEl.classList.add('letter__line--break');
     element.appendChild(lineEl);
     return lineEl;
   });
