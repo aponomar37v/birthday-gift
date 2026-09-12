@@ -146,16 +146,10 @@ function init() {
   renderBoard();
   updateUI();
   setupEventListeners();
-  setTheme('chess');
 }
 
 // ===== Загрузка задачи =====
 function loadPuzzle(index) {
-  if (index >= PUZZLES.length) {
-    startSurprise();
-    return;
-  }
-
   const puzzle = PUZZLES[index];
   // Глубокое копирование доски
   board = puzzle.board.map(row => row.map(cell => (cell ? { ...cell } : null)));
@@ -406,9 +400,14 @@ function getValidMoves(row, col) {
   return getPieceMoves(row, col, piece.color, false);
 }
 
+// Направление движения пешки: белые вверх (к row 0), чёрные вниз
+function pawnDirection(color) {
+  return color === 'w' ? -1 : 1;
+}
+
 function getPawnMoves(row, col, color) {
   const moves = [];
-  const direction = color === 'w' ? -1 : 1; // белые вверх (к row 0), чёрные вниз
+  const direction = pawnDirection(color);
   const startRow = color === 'w' ? 6 : 1;
 
   // Вперёд на 1 клетку
@@ -440,7 +439,7 @@ function getPawnMoves(row, col, color) {
 // Пешка атакует по диагонали независимо от того, занята ли клетка
 function getPawnAttacks(row, col, color) {
   const attacks = [];
-  const direction = color === 'w' ? -1 : 1;
+  const direction = pawnDirection(color);
   const attackRow = row + direction;
 
   for (const dc of [-1, 1]) {

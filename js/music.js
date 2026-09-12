@@ -783,6 +783,12 @@ function advancePass() {
   passEvents = PASS_EVENTS[passIndex % 2];
 }
 
+// Сколько целых проходов цикла «уехало» в прошлое (вкладка была в фоне).
+// 0 — догонять нечего.
+function passesBehind(startTime, loopLen, now) {
+  return startTime + loopLen < now ? Math.floor((now - startTime) / loopLen) : 0;
+}
+
 // Ставит ноты, попадающие в окно опережения, и заранее переходит к следующему проходу
 function schedulerTick() {
   // Пока контекст не запущен, currentTime стоит — планировать нечего
@@ -791,8 +797,8 @@ function schedulerTick() {
   const horizon = now + SCHEDULE_LOOKAHEAD;
 
   // Вкладка была в фоне: проход «уехал» в прошлое — перескакиваем вперёд
-  if (passStartTime + LOOP_LEN < now) {
-    const behind = Math.floor((now - passStartTime) / LOOP_LEN);
+  const behind = passesBehind(passStartTime, LOOP_LEN, now);
+  if (behind) {
     passIndex += behind;
     passStartTime += behind * LOOP_LEN;
     passEventIndex = 0;
@@ -871,8 +877,8 @@ function menuTick() {
   const horizon = now + SCHEDULE_LOOKAHEAD;
 
   // Возврат из фона: цикл «уехал» в прошлое — перескакиваем вперёд
-  if (menuStartTime + MENU_LOOP_LEN < now) {
-    const behind = Math.floor((now - menuStartTime) / MENU_LOOP_LEN);
+  const behind = passesBehind(menuStartTime, MENU_LOOP_LEN, now);
+  if (behind) {
     menuStartTime += behind * MENU_LOOP_LEN;
     menuEventIndex = 0;
   }
@@ -932,9 +938,9 @@ function startMainTheme(theme) {
 
 // Ближайшая музыкальная граница (unit — размер фразы в секундах).
 // Нужна, чтобы новая тема входила с начала такта/фразы, а не с середины.
-function timeToNextBoundary(unit) {
+function timeToNextBoundary(unit, epsilon) {
   const now = audioContext.currentTime;
-  const elapsed = now - passStartTime;
+  const elapsed = now - passStartTime + (epsilon || 0);
   let next = Math.ceil(elapsed / unit) * unit;
   if (next >= LOOP_LEN) next = LOOP_LEN; // следующая граница — начало следующего прохода
   return passStartTime + Math.max(next, 0.05);
@@ -946,11 +952,7 @@ function timeToNextBoundary(unit) {
 function letterBarDelayMs(unit) {
   if (!audioContext || !schedulerTimer) return 0;
   const step = unit || LETTER_PHRASE;
-  const now = audioContext.currentTime;
-  const elapsed = now - passStartTime;
-  let next = Math.ceil((elapsed + 0.001) / step) * step;
-  if (next >= LOOP_LEN) next = LOOP_LEN;
-  const delay = passStartTime + next - now;
+  const delay = timeToNextBoundary(step, 0.001) - audioContext.currentTime;
   return delay > 0.03 ? delay * 1000 : 0;
 }
 
@@ -1320,8 +1322,6 @@ function playChessSound(kind) {
     case 'error':
       blip(180, now, 0.18, 0.10, 'square');
       break;
-    default:
-      blip(440, now, 0.1, 0.1, 'triangle');
   }
 }
 

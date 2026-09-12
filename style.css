@@ -111,7 +111,6 @@ body::before {
   text-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
 }
 
-
 /* ===== Игровая область ===== */
 .game-area {
   display: flex;
@@ -120,8 +119,6 @@ body::before {
   width: 100%;
   justify-content: center;
 }
-
-
 
 /* ===== Доска ===== */
 .board-wrapper {
@@ -285,16 +282,11 @@ body::before {
   left: 0;
   width: 100%;
   height: 100%;
-  background: linear-gradient(180deg, #0a0a1a 0%, #0d1525 50%, #0a1530 100%);
+  background: var(--color-bg-gradient);
   z-index: 999;
   opacity: 0;
   transition: opacity 3.5s ease;
   pointer-events: none;
-}
-
-.sky--visible {
-  opacity: 1;
-  pointer-events: auto;
 }
 
 .sky__stars {
@@ -444,11 +436,6 @@ body::before {
   overflow-y: auto;
 }
 
-.cats-layer--visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
 /* Котики в ряд под поздравлением */
 .cats-stage {
   position: relative;
@@ -499,10 +486,10 @@ body::before {
   -webkit-text-fill-color: transparent;
   color: #ffd700;
   filter: drop-shadow(0 2px 10px rgba(255, 200, 0, 0.55));
-  animation: greetingShimmer 3s linear infinite;
+  animation: textShimmer 3s linear infinite;
 }
 
-@keyframes greetingShimmer {
+@keyframes textShimmer {
   0% { background-position: 0% center; }
   100% { background-position: 200% center; }
 }
@@ -519,7 +506,7 @@ body::before {
 }
 
 .cats-layer__greeting--visible .cats-layer__greeting-shimmer {
-  animation: greetingGlowIn 1.2s ease, greetingShimmer 3s linear infinite;
+  animation: greetingGlowIn 1.2s ease, textShimmer 3s linear infinite;
 }
 
 @supports not ((-webkit-background-clip: text) or (background-clip: text)) {
@@ -528,8 +515,6 @@ body::before {
     -webkit-text-fill-color: #ffd700;
   }
 }
-
-
 
 /* Котики позиционируются вокруг центра и двигаются */
 .cat {
@@ -932,11 +917,6 @@ body::before {
   transition: opacity 0.4s ease;
 }
 
-.cat-dialog--visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
 .cat-dialog__content {
   position: relative;
   max-width: 520px;
@@ -1040,11 +1020,6 @@ body::before {
     );
 }
 
-.minigame-layer--visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
 /* Надпись «ФИНИШ» и конфетти-взрыв на финише */
 .finish-title {
   position: absolute;
@@ -1064,9 +1039,11 @@ body::before {
   transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* will-change включаем точечно — только на время анимации, чтобы не держать GPU-слои постоянно */
 .finish-title--visible {
   opacity: 1;
   transform: translate(-50%, -50%) scale(1);
+  will-change: transform, opacity;
 }
 
 .finish-confetti {
@@ -1128,11 +1105,6 @@ body::before {
   pointer-events: none;
   transition: opacity 0.35s ease;
   background: rgba(3, 6, 18, 0.68);
-}
-
-.minigame__fail--visible {
-  opacity: 1;
-  pointer-events: auto;
 }
 
 .minigame__fail-card {
@@ -1252,7 +1224,7 @@ body::before {
   opacity: 0.85;
   pointer-events: none;
   will-change: transform;
-  animation: roofStarsDrift 40s linear infinite;
+  animation: roofDrift 40s linear infinite;
 }
 
 /* Луна */
@@ -1289,7 +1261,7 @@ body::before {
   opacity: 0.9;
   pointer-events: none;
   will-change: transform;
-  animation: roofCityDrift 30s linear infinite;
+  animation: roofDrift 30s linear infinite;
   z-index: 0;
 }
 
@@ -1324,7 +1296,7 @@ body::before {
   );
   pointer-events: none;
   will-change: transform;
-  animation: roofScroll 6s linear infinite;
+  animation: roofDrift 6s linear infinite;
 }
 
 .obstacle-game__cat {
@@ -1546,7 +1518,8 @@ body::before {
   animation: catWin 0.7s ease-in-out infinite;
 }
 
-.obstacle-game__cat--win .mg-cat__art {
+.obstacle-game__cat--win .mg-cat__art,
+.obstacle-game__cat--exit .mg-cat__art {
   filter: drop-shadow(0 0 14px rgba(255, 215, 0, 0.95));
 }
 
@@ -1561,10 +1534,6 @@ body::before {
   z-index: 3;
   animation: catExit 1s cubic-bezier(0.4, 0, 0.3, 1) forwards;
   pointer-events: none;
-}
-
-.obstacle-game__cat--exit .mg-cat__art {
-  filter: drop-shadow(0 0 14px rgba(255, 215, 0, 0.95));
 }
 
 @keyframes catExit {
@@ -1609,8 +1578,9 @@ body::before {
   box-shadow: 0 0 20px rgba(255, 120, 170, 0.65);
 }
 
-/* Вертикальная лента на коробке */
-.mg-gift__box::before {
+/* Вертикальная лента на коробке и крышке */
+.mg-gift__box::before,
+.mg-gift__lid::after {
   content: '';
   position: absolute;
   left: 50%;
@@ -1667,18 +1637,6 @@ body::before {
   background:
     radial-gradient(circle at 26% 60%, #ffd700 0 46%, transparent 47%),
     radial-gradient(circle at 74% 60%, #ffd700 0 46%, transparent 47%);
-}
-
-/* Лента на крышке */
-.mg-gift__lid::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 0;
-  bottom: 0;
-  width: 12px;
-  margin-left: -6px;
-  background: #ffd700;
 }
 
 .mg-gift--open .mg-gift__lid {
@@ -1983,17 +1941,7 @@ body::before {
 }
 
 /* ===== Анимации мини-игры: ночные крыши ===== */
-@keyframes roofStarsDrift {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-50%, 0, 0); }
-}
-
-@keyframes roofCityDrift {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-50%, 0, 0); }
-}
-
-@keyframes roofScroll {
+@keyframes roofDrift {
   from { transform: translate3d(0, 0, 0); }
   to { transform: translate3d(-50%, 0, 0); }
 }
@@ -2018,17 +1966,8 @@ body::before {
       rgba(80, 120, 200, 0.08) 0%,
       transparent 60%
     ),
-    linear-gradient(180deg,
-      #0a0a1a 0%,
-      #0d1525 50%,
-      #0a1530 100%
-    );
+    var(--color-bg-gradient);
   padding: 20px;
-}
-
-.letter-layer--visible {
-  opacity: 1;
-  pointer-events: auto;
 }
 
 /* Тёплый свет, выливающийся из подарка при переходе к письму */
@@ -2108,8 +2047,6 @@ body::before {
   filter: drop-shadow(0 0 0 rgba(255, 226, 150, 0));
 }
 
-
-
 .letter--leaving {
   opacity: 0;
   transform: translateY(-12px) scale(0.98);
@@ -2169,11 +2106,6 @@ body::before {
   pointer-events: none;
   transition: opacity 1.4s ease;
   text-align: center;
-}
-
-.letter-finale--visible {
-  opacity: 1;
-  pointer-events: auto;
 }
 
 .letter-finale__heart {
@@ -2291,11 +2223,6 @@ body::before {
     );
 }
 
-.menu-layer--visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
 .menu {
   text-align: center;
   padding: 40px;
@@ -2320,12 +2247,7 @@ body::before {
   filter:
     drop-shadow(0 0 22px rgba(120, 200, 255, 0.55))
     drop-shadow(0 2px 10px rgba(0, 0, 0, 0.5));
-  animation: menuTitleShimmer 6s linear infinite;
-}
-
-@keyframes menuTitleShimmer {
-  0% { background-position: 0% center; }
-  100% { background-position: 200% center; }
+  animation: textShimmer 6s linear infinite;
 }
 
 .menu__play {
@@ -2379,12 +2301,6 @@ body::before {
   display: block;
 }
 
-/* ===== Оптимизация анимаций ===== */
-/* will-change включаем точечно — только на время анимации, чтобы не держать GPU-слои постоянно */
-.finish-title--visible {
-  will-change: transform, opacity;
-}
-
 /* ===== Пауза анимаций в неактивных слоях ===== */
 /* Пока слой скрыт, его бесконечные анимации не крутятся вхолостую */
 .cats-layer:not(.cats-layer--visible),
@@ -2415,5 +2331,19 @@ body::before {
    не крутим его twinkle вхолостую (слой котиков прозрачный — его не трогаем) */
 body.body--stars-paused::before {
   animation-play-state: paused !important;
+}
+
+/* Видимые состояния слоёв: показ и кликабельность.
+   Правило стоит в конце файла, чтобы перебивать opacity: 0 базовых правил слоёв. */
+.sky--visible,
+.cats-layer--visible,
+.cat-dialog--visible,
+.minigame-layer--visible,
+.minigame__fail--visible,
+.letter-layer--visible,
+.letter-finale--visible,
+.menu-layer--visible {
+  opacity: 1;
+  pointer-events: auto;
 }
 
