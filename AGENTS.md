@@ -6,8 +6,10 @@ no build, package manager, tests, lint, or CI. To run, open `index.html` in a
 browser (network needed for the Google `Caveat` font). Verify changes manually;
 for a quick syntax check run `node --check js/<file>.js`.
 
-Target platform is **desktop browsers only** (mouse + keyboard). Phones/tablets
-are out of scope: mobile/tablet adaptivity is not required.
+Target platforms are **desktop browsers (mouse + keyboard) and mobile browsers
+(touch)**: iOS Safari and Android Chrome, portrait and landscape. Desktop keeps
+keyboard controls; touch gets on-screen controls. Mobile/tablet adaptivity is
+required — keep the responsive rules working.
 
 ## Structure
 - `index.html` — page shell, inline `<symbol>` SVG chess pieces, and the scene
@@ -54,6 +56,20 @@ are out of scope: mobile/tablet adaptivity is not required.
   hitboxes (`CAT_HITBOX`, `GROUND_HITBOX`, `AIR_HITBOX`) never extend past the
   drawn silhouettes — a miss always reads visually. Collectible hearts are
   cosmetic (sound only).
+- Minigame scaling: the scene is authored at a fixed 720×360 (`.obstacle-game`)
+  and the whole thing is shrunk with `transform: scale()` by
+  `ensureMinigameStageScale` (wrapped in `.minigame-fit`/`.minigame-stage`;
+  `transform` does not change layout, hence the flex `fit` container). Because
+  the transform preserves the 720×360 reference, `ensureMinigameGeometry`
+  divides every measured `getBoundingClientRect` by `trackRect.width / 720`
+  (`state.scale`), so hitboxes, jump height and obstacle coordinates stay in the
+  same px. When adding any new px constant to the minigame, keep it in the
+  reference space (don't multiply by `state.scale`). The gift camera zoom in
+  `startLetterTransition` divides its `transform-origin` by `state.scale` and
+  scales by `1.8 / scale` for the same visual result on every screen.
+- Minigame controls: keyboard `↑`/`↓` on desktop; on `(pointer: coarse)` the
+  `.mg-controls` buttons (`#mgJumpBtn`, `#mgDuckBtn`) call `doJump`/`doDuck` on
+  `pointerdown`. The layer uses `touch-action: none` to block scroll/pull-to-refresh.
 - Music is synthesized with the Web Audio API: one seamless 32s loop
   (`LOOP_LEN`) whose layers fade in and out per scene (`SCENE_CONFIG`); there are
   no audio files. Layer names follow `<scene><Role>` (`chessMelody`, `catsHarp`,
@@ -90,6 +106,9 @@ are out of scope: mobile/tablet adaptivity is not required.
   surprise chain; type `dev` again to reload. Use this to test later scenes.
   In debug mode, keys `1`/`2`/`3` jump to cats/minigame/letter.
 - `style.css` is one file, split into sections; keep new rules inside the relevant
-  section — there is no single source of truth.
+  section — there is no single source of truth. Mobile rules live in the
+  `Адаптив: узкие экраны` / low-height `@media` blocks at the end of the file.
+  Gate any new `:hover` style with `@media (hover: hover)` (hover sticks on
+  touch), and prefer `100dvh`/`env(safe-area-inset-*)` over raw `vh` on iOS.
 - Commit messages: short, lowercase, imperative, English, `<area>: <change>` —
   e.g. `minigame: lower jump height`; area = the scene/file affected.

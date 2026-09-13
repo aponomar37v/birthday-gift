@@ -34,16 +34,26 @@
 }
 
 /* ===== Базовые стили ===== */
+html {
+  /* Убирает 300мс-задержку и двойной тап-зум, не мешая прокрутке и pinch-зуму */
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   font-family: var(--font-main);
   background: var(--color-bg-gradient);
   color: var(--color-text);
   min-height: 100vh;
+  /* dvh учитывает динамическую адресную строку мобильных браузеров */
+  min-height: 100dvh;
   display: flex;
   justify-content: center;
   align-items: center;
   padding: 20px;
   position: relative;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* Звёздное небо на фоне */
@@ -162,9 +172,12 @@ body::before {
 }
 
 /* Подсветка при наведении — светлый оверлей вместо filter: brightness()
-   (тот же эффект осветления, но без пересчёта filter) */
-.cell:hover {
-  background-image: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08));
+   (тот же эффект осветления, но без пересчёта filter).
+   Только для устройств с курсором: на тач-экранах hover залипает. */
+@media (hover: hover) {
+  .cell:hover {
+    background-image: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08));
+  }
 }
 
 /* Подсветка выбранной клетки — золотое свечение */
@@ -202,8 +215,10 @@ body::before {
   filter: drop-shadow(0 2px 3px var(--color-piece-shadow));
 }
 
-.piece:hover {
-  transform: scale(1.1);
+@media (hover: hover) {
+  .piece:hover {
+    transform: scale(1.1);
+  }
 }
 
 /* Кристальные фигуры — космическое свечение */
@@ -432,7 +447,10 @@ body::before {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.8s ease;
-  padding: 20px;
+  padding: max(20px, env(safe-area-inset-top, 0px))
+           max(20px, env(safe-area-inset-right, 0px))
+           max(20px, env(safe-area-inset-bottom, 0px))
+           max(20px, env(safe-area-inset-left, 0px));
   overflow-y: auto;
 }
 
@@ -457,7 +475,7 @@ body::before {
 }
 
 .cats-layer__greeting {
-  font-size: 2rem;
+  font-size: clamp(1.4rem, 6vw, 2rem);
   text-align: center;
   z-index: 10;
   padding: 20px;
@@ -527,8 +545,10 @@ body::before {
   z-index: 3;
 }
 
-.cat:hover {
-  transform: scale(1.1) !important;
+@media (hover: hover) {
+  .cat:hover {
+    transform: scale(1.1) !important;
+  }
 }
 
 /* Котики в одном ряду (начальное состояние для сборки из звёзд) */
@@ -895,9 +915,11 @@ body::before {
   border-top-color: rgba(255, 255, 255, 0.95);
 }
 
-.cat:hover .cat__tooltip {
-  opacity: 1;
-  transform: translateX(-50%) scale(1);
+@media (hover: hover) {
+  .cat:hover .cat__tooltip {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
 }
 
 /* Центральная тёмно-звёздная карточка с пожеланием (затемнение фона) */
@@ -974,9 +996,11 @@ body::before {
   margin-top: 10px;
 }
 
-.btn-more:hover {
-  transform: scale(1.06);
-  box-shadow: 0 8px 32px rgba(74, 163, 255, 0.8);
+@media (hover: hover) {
+  .btn-more:hover {
+    transform: scale(1.06);
+    box-shadow: 0 8px 32px rgba(74, 163, 255, 0.8);
+  }
 }
 
 .btn-more--visible {
@@ -1008,6 +1032,13 @@ body::before {
   opacity: 0;
   pointer-events: none;
   transition: opacity 1s ease;
+  /* Во время забега страница не должна прокручиваться/pull-to-refresh */
+  overflow: hidden;
+  overscroll-behavior: contain;
+  touch-action: none;
+  padding: 18px 0 max(18px, env(safe-area-inset-bottom, 0px));
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
   background:
     radial-gradient(ellipse at 50% 82%,
       rgba(90, 140, 255, 0.20) 0%,
@@ -1020,13 +1051,102 @@ body::before {
     );
 }
 
+/* Свободная область под заголовком/подсказкой: сцена центрируется в ней,
+   а transform: scale уменьшает её, не раздувая layout. */
+.minigame-fit {
+  flex: 1 1 auto;
+  align-self: stretch;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+/* Сцена фиксированного размера целиком уменьшается под экран
+   (transform: scale в ensureMinigameStageScale). Эталон 720×360 сохраняется,
+   поэтому хитбоксы не «плывут». */
+.minigame-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* Не позволяем flex-контейнеру сжать сцену: эталон должен остаться 720×360 */
+  flex: none;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+/* Заголовок и подсказка не должны сжиматься, когда сцена забирает высоту */
+.minigame__title,
+.minigame__hint {
+  flex-shrink: 0;
+}
+
+/* Экранные кнопки прыжка/приседа — только на устройствах с тач-вводом */
+.mg-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  display: none;
+  justify-content: space-between;
+  padding-left: calc(22px + env(safe-area-inset-left, 0px));
+  padding-right: calc(22px + env(safe-area-inset-right, 0px));
+  pointer-events: none;
+  z-index: 15;
+}
+
+@media (pointer: coarse) {
+  .mg-controls {
+    display: flex;
+  }
+}
+
+/* В ландшафте сцена масштабируется по высоте и по бокам остаётся место —
+   переносим кнопки к центру боковых полей, чтобы они не закрывали трек. */
+@media (pointer: coarse) and (orientation: landscape) {
+  .mg-controls {
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+  }
+}
+
+.mg-controls__btn {
+  pointer-events: auto;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  border: 2px solid rgba(160, 200, 255, 0.55);
+  background: rgba(20, 32, 64, 0.55);
+  color: #eaf1ff;
+  font-size: 2rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45), inset 0 0 18px rgba(90, 140, 255, 0.25);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  transition: transform 0.08s ease, background 0.15s ease;
+}
+
+.mg-controls__btn:active {
+  transform: scale(0.92);
+  background: rgba(40, 70, 130, 0.75);
+}
+
 /* Надпись «ФИНИШ» и конфетти-взрыв на финише */
 .finish-title {
   position: absolute;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%) scale(0.4);
-  font-size: 4.5rem;
+  font-size: clamp(2.6rem, 13vw, 4.5rem);
   font-weight: 700;
   letter-spacing: 0.12em;
   color: #ffd700;
@@ -1968,7 +2088,10 @@ body::before {
       transparent 60%
     ),
     var(--color-bg-gradient);
-  padding: 20px;
+  padding: max(20px, env(safe-area-inset-top, 0px))
+           max(20px, env(safe-area-inset-right, 0px))
+           max(20px, env(safe-area-inset-bottom, 0px))
+           max(20px, env(safe-area-inset-left, 0px));
 }
 
 /* Тёплый свет, выливающийся из подарка при переходе к письму */
@@ -2304,7 +2427,7 @@ body::before {
 }
 
 .menu__title {
-  font-size: 3.4rem;
+  font-size: clamp(2rem, 9.5vw, 3.4rem);
   font-weight: 700;
   letter-spacing: 0.04em;
   margin-bottom: 36px;
@@ -2340,9 +2463,11 @@ body::before {
   animation: menuPlayPulse 2.4s ease-in-out infinite;
 }
 
-.menu__play:hover {
-  transform: scale(1.07);
-  box-shadow: 0 10px 40px rgba(74, 163, 255, 0.85);
+@media (hover: hover) {
+  .menu__play:hover {
+    transform: scale(1.07);
+    box-shadow: 0 10px 40px rgba(74, 163, 255, 0.85);
+  }
 }
 
 @keyframes menuPlayPulse {
@@ -2420,5 +2545,107 @@ body.body--stars-paused::before {
 .menu-layer--visible {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* ===== Адаптив: узкие экраны (телефоны) ===== */
+@media (max-width: 560px) {
+  body {
+    padding: 12px;
+  }
+
+  /* Доска чуть крупнее — клетки удобнее для пальца */
+  :root {
+    --board-size: min(480px, 92vw);
+  }
+
+  .header__title {
+    font-size: 1.25rem;
+  }
+
+  /* Три котика в ряд не влезают по ширине — уменьшаем ряд, зазор и венок цветов.
+     transform не конфликтует с анимацией приземления на самих котиках. */
+  .cats-row {
+    gap: 14px;
+    transform: scale(0.82);
+    transform-origin: center bottom;
+  }
+
+  .cat__flowers {
+    font-size: 0.88rem;
+    gap: 0;
+  }
+
+  .cats-layer {
+    overflow-x: hidden;
+  }
+
+  /* Письмо: меньше отступы, стих не должен вылезать за карточку */
+  .letter {
+    width: 100%;
+    padding: 18px 14px;
+  }
+
+  .letter:not(.letter--prose) {
+    --letter-fs: clamp(0.95rem, 4.6vw, 1.5rem);
+  }
+
+  .letter:not(.letter--prose) .letter__sheet {
+    min-width: 9em;
+  }
+
+  .letter-finale {
+    padding: 32px 14px 40px;
+  }
+
+  .letter-finale__heart {
+    font-size: 2.6rem;
+  }
+
+  .letter-finale__text {
+    font-size: clamp(1.4rem, 6vw, 2rem);
+  }
+
+  .minigame__title {
+    font-size: 1.15rem;
+    padding: 0 12px;
+  }
+
+  .minigame__hint {
+    font-size: 0.82rem;
+    padding: 0 12px;
+    text-align: center;
+  }
+
+  .minigame__fail-card {
+    max-width: calc(100vw - 32px);
+    padding: 24px 22px;
+  }
+
+  .cat-dialog__content {
+    padding: 28px 20px;
+  }
+
+  .cat-dialog__text {
+    font-size: 1.1rem;
+  }
+}
+
+/* Низкие окна (ландшафт телефона): не даём вертикальным отступам съесть сцену */
+@media (max-height: 520px) {
+  .minigame__title {
+    font-size: 1.05rem;
+    margin-bottom: 6px;
+  }
+
+  .minigame__hint {
+    font-size: 0.8rem;
+    margin-bottom: 8px;
+  }
+
+  .mg-controls__btn {
+    width: 64px;
+    height: 64px;
+    font-size: 1.7rem;
+  }
 }
 

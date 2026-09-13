@@ -8,6 +8,8 @@ let minigameResizeTimer = null; // дебаунс пересчёта геоме�
 
 // Кэш DOM-элементов сцены (чтобы не искать их каждый кадр)
 let minigameEls = {
+  fit: null,
+  stage: null,
   track: null,
   cat: null,
   goal: null,
@@ -148,6 +150,7 @@ function createMinigameState() {
     catActionElapsed: 0,  // время текущего действия (мс)
     trackRect: null,      // измеренная геометрия трека
     catBase: null,        // базовый прямоугольник котика (относительно трека)
+    scale: 1,             // масштаб сцены (гетбоксы делим на него — координаты в эталонных px)
     progressWidth: 0,     // ширина прогресс-бара в px
     lastVariant: {},      // прошлый силуэт каждого типа — чтобы не повторяться
     shakeUntil: 0,        // до какого времени держим отклик на промах
@@ -169,40 +172,48 @@ function showMinigame() {
 
   layer.innerHTML = `
     <h2 class="minigame__title">Помоги кошечке добраться до подарка 🐱</h2>
-    <p class="minigame__hint">↑ — перепрыгнуть препятствия | ↓ — пригнуться под нависающими | 💛 — собирай</p>
-    <div class="obstacle-game" id="obstacleGame">
-      <div class="obstacle-game__progress">
-        <div class="obstacle-game__progress-fill" id="obstacleProgressFill"></div>
-        <div class="obstacle-game__progress-cat">🐱</div>
-      </div>
-      <div class="obstacle-game__track" id="obstacleGameTrack">
-        <div class="roof__stars"></div>
-        <div class="roof__moon"></div>
-        <div class="roof__skyline"></div>
-        <div class="obstacle-game__ground"></div>
-        <div class="obstacle-game__cat mg-cat" id="obstacleCat">
-          <div class="mg-cat__art">
-            <div class="mg-cat__tail"></div>
-            <div class="mg-cat__leg mg-cat__leg--back-far"></div>
-            <div class="mg-cat__leg mg-cat__leg--front-far"></div>
-            <div class="mg-cat__body"></div>
-            <div class="mg-cat__head">
-              <div class="mg-cat__ear"></div>
-              <div class="mg-cat__eye"></div>
-              <div class="mg-cat__nose"></div>
-              <div class="mg-cat__whiskers"></div>
+    <p class="minigame__hint" id="minigameHint"></p>
+    <div class="minigame-fit" id="minigameFit">
+      <div class="minigame-stage" id="minigameStage">
+        <div class="obstacle-game" id="obstacleGame">
+          <div class="obstacle-game__progress">
+            <div class="obstacle-game__progress-fill" id="obstacleProgressFill"></div>
+            <div class="obstacle-game__progress-cat">🐱</div>
+          </div>
+          <div class="obstacle-game__track" id="obstacleGameTrack">
+            <div class="roof__stars"></div>
+            <div class="roof__moon"></div>
+            <div class="roof__skyline"></div>
+            <div class="obstacle-game__ground"></div>
+            <div class="obstacle-game__cat mg-cat" id="obstacleCat">
+              <div class="mg-cat__art">
+                <div class="mg-cat__tail"></div>
+                <div class="mg-cat__leg mg-cat__leg--back-far"></div>
+                <div class="mg-cat__leg mg-cat__leg--front-far"></div>
+                <div class="mg-cat__body"></div>
+                <div class="mg-cat__head">
+                  <div class="mg-cat__ear"></div>
+                  <div class="mg-cat__eye"></div>
+                  <div class="mg-cat__nose"></div>
+                  <div class="mg-cat__whiskers"></div>
+                </div>
+                <div class="mg-cat__leg mg-cat__leg--back-near"></div>
+                <div class="mg-cat__leg mg-cat__leg--front-near"></div>
+              </div>
             </div>
-            <div class="mg-cat__leg mg-cat__leg--back-near"></div>
-            <div class="mg-cat__leg mg-cat__leg--front-near"></div>
-          </div>
-        </div>
-        <div class="obstacle-game__goal" id="obstacleGoal">
-          <div class="mg-gift" id="mgGift">
-            <div class="mg-gift__box"></div>
-            <div class="mg-gift__lid"></div>
+            <div class="obstacle-game__goal" id="obstacleGoal">
+              <div class="mg-gift" id="mgGift">
+                <div class="mg-gift__box"></div>
+                <div class="mg-gift__lid"></div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
+    </div>
+    <div class="mg-controls" id="mgControls">
+      <button class="mg-controls__btn mg-controls__btn--duck" id="mgDuckBtn" type="button" aria-label="Пригнуться">↓</button>
+      <button class="mg-controls__btn mg-controls__btn--jump" id="mgJumpBtn" type="button" aria-label="Прыгнуть">↑</button>
     </div>
     <div class="minigame__fail" id="minigameFail">
       <div class="minigame__fail-card" id="minigameFailCard">
@@ -215,6 +226,8 @@ function showMinigame() {
 
   // Кэшируем элементы сцены один раз
   minigameEls = {
+    fit: document.getElementById('minigameFit'),
+    stage: document.getElementById('minigameStage'),
     track: document.getElementById('obstacleGameTrack'),
     cat: document.getElementById('obstacleCat'),
     goal: document.getElementById('obstacleGoal'),
@@ -226,8 +239,22 @@ function showMinigame() {
   minigameState = createMinigameState();
   minigameLastTime = performance.now();
 
+  // Подсказка зависит от типа ввода: на тач-устройствах — кнопки, иначе клавиатура
+  const hint = document.getElementById('minigameHint');
+  if (hint) {
+    hint.textContent = isCoarsePointer()
+      ? 'Кнопки внизу: ↑ — перепрыгнуть | ↓ — пригнуться | 💛 — собирай'
+      : '↑ — перепрыгнуть препятствия | ↓ — пригнуться под нависающими | 💛 — собирай';
+  }
+
+  // Сцена фиксированного размера 720×360 уменьшается целиком под экран
+  ensureMinigameStageScale();
+
   // Геометрию сцены измеряем сразу, дальше движение идёт через transform
   ensureMinigameGeometry();
+
+  // Тач-кнопки прыжка и приседа
+  bindMinigameTouchControls();
 
   // Обработчики клавиатуры
   minigameKeyHandler = (e) => {
@@ -251,9 +278,48 @@ function showMinigame() {
   document.addEventListener('keydown', minigameKeyHandler);
   document.addEventListener('keyup', minigameKeyUpHandler);
   window.addEventListener('resize', handleMinigameResize);
+  window.addEventListener('orientationchange', handleMinigameResize);
 
   // Запуск игрового цикла на requestAnimationFrame
   minigameRAF = requestAnimationFrame(gameLoop);
+}
+
+// Основной указатель «грубый» (палец) — на нём показываем экранные кнопки
+function isCoarsePointer() {
+  return window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+}
+
+// Экранные кнопки прыжка/приседа: pointerdown срабатывает сразу, без задержки клика
+function bindMinigameTouchControls() {
+  const jump = document.getElementById('mgJumpBtn');
+  const duck = document.getElementById('mgDuckBtn');
+  const press = (action) => (e) => {
+    // Гасим прокрутку и синтетический клик — действие уже выполнено
+    e.preventDefault();
+    if (!minigameState || !minigameState.running) return;
+    action();
+  };
+  if (jump) jump.addEventListener('pointerdown', press(doJump));
+  if (duck) duck.addEventListener('pointerdown', press(doDuck));
+}
+
+// Подгоняем масштаб всей игровой сцены под окно: эталон 720×360 сохраняется,
+// поэтому хитбоксы и физика остаются в одних и тех же координатах.
+function ensureMinigameStageScale() {
+  const stage = minigameEls.stage;
+  if (!stage) return;
+
+  // Ширина/высота сцены в layout-пикселях (transform их не меняет)
+  const width = stage.offsetWidth || 720;
+  const height = stage.offsetHeight || 388;
+
+  // Свободная область под подсказками: .minigame-fit занимает остаток слоя
+  const fit = minigameEls.fit;
+  const availW = fit ? fit.clientWidth : window.innerWidth - 24;
+  const availH = fit ? fit.clientHeight : window.innerHeight - 80;
+
+  const scale = Math.max(0.25, Math.min(1, availW / width, availH / height));
+  stage.style.transform = `scale(${scale.toFixed(4)})`;
 }
 
 function doJump() {
@@ -442,18 +508,25 @@ function ensureMinigameGeometry() {
   const catRect = cat.getBoundingClientRect();
   cat.style.transform = prevTransform;
 
-  // Внутренняя область трека (без рамки 2px)
-  const innerLeft = trackRect.left + 2;
-  const innerBottom = trackRect.bottom - 2;
+  // Сцена может быть уменьшена целиком через transform: scale(). Приводим
+  // измеренные прямоугольники обратно к эталону 720×360, чтобы хитбоксы,
+  // высота прыжка и координаты препятствий оставались в одних и тех же px.
+  const scale = trackRect.width / 720 || 1;
+
+  // Рамка трека (2px) тоже масштабируется — учитываем это в отступах
+  const border = 2 * scale;
+  const innerLeft = trackRect.left + border;
+  const innerBottom = trackRect.bottom - border;
+  state.scale = scale;
   state.trackRect = {
-    width: trackRect.width - 4,
-    height: trackRect.height - 4,
+    width: trackRect.width / scale - 4,
+    height: trackRect.height / scale - 4,
   };
   state.catBase = {
-    left: catRect.left - innerLeft,
-    bottom: innerBottom - catRect.bottom,
-    width: catRect.width,
-    height: catRect.height,
+    left: (catRect.left - innerLeft) / scale,
+    bottom: (innerBottom - catRect.bottom) / scale,
+    width: catRect.width / scale,
+    height: catRect.height / scale,
   };
 
   // Ширина прогресс-бара — для перевода процентов в transform
@@ -476,6 +549,7 @@ function handleMinigameResize() {
   if (minigameResizeTimer) clearTimeout(minigameResizeTimer);
   minigameResizeTimer = setTimeout(() => {
     minigameResizeTimer = null;
+    ensureMinigameStageScale();
     invalidateMinigameGeometry();
   }, 150);
 }
@@ -841,9 +915,14 @@ function startLetterTransition() {
     if (gift) gift.classList.add('mg-gift--glow');
     if (game && giftStart) {
       const gameRect = game.getBoundingClientRect();
-      game.style.transformOrigin = `${giftStart.x - gameRect.left}px ${giftStart.y - gameRect.top}px`;
+      // Сцена могла быть уменьшена родительским scale(): origin и сам зум
+      // пересчитываем, чтобы визуальный наезд был одинаковым на любом экране
+      const scale = (minigameState && minigameState.scale) || 1;
+      const zoom = Math.min(4, 1.8 / scale);
+      game.style.transformOrigin =
+        `${(giftStart.x - gameRect.left) / scale}px ${(giftStart.y - gameRect.top) / scale}px`;
       game.style.transition = 'transform 2s cubic-bezier(0.45, 0, 0.25, 1)';
-      requestAnimationFrame(() => { game.style.transform = 'scale(1.8)'; });
+      requestAnimationFrame(() => { game.style.transform = `scale(${zoom.toFixed(4)})`; });
     }
   }, 900);
 
@@ -1004,6 +1083,7 @@ function cleanupMinigame() {
     minigameKeyUpHandler = null;
   }
   window.removeEventListener('resize', handleMinigameResize);
+  window.removeEventListener('orientationchange', handleMinigameResize);
   if (minigameResizeTimer) {
     clearTimeout(minigameResizeTimer);
     minigameResizeTimer = null;
