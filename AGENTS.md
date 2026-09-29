@@ -81,15 +81,19 @@ required — keep the responsive rules working.
   wooden click on beats 1 and 3; one poem line = one 4/3 s bar) and `letterProse`
   (60 BPM warm piano + pad, free timing; switched on in `openSecondLetter`)). Before the game
   starts, a separate short menu piece (12 s, `MENU_LOOP_LEN`, warm F-major
-  pad + harp on `menuGain`) loops; `startMainTheme(theme)` fades it out and
+  pad + harp + `MENU_MELODY` on `menuGain`) loops; `startMainTheme(theme)` fades it out and
   starts the main loop at bar 8 (`INITIAL_PASS_OFFSET`) so the chess theme
   enters softly.
   Notes are scheduled in small look-ahead windows (`schedulerTick`) rather than a
-  whole pass at once, so the loop stays light and survives tab throttling; even
-  passes use alternate figures (`VARIANTS`). A shared master chain
+  whole pass at once, so the loop stays light and survives tab throttling; passes
+  rotate three variants (`VARIANTS`, `VARIANTS2`). A shared master chain
   (`createMasterChain`) has a limiter; `MUSIC_MASTER_GAIN`/`SFX_BUS_GAIN` set the
   music master and one-shot bus levels, and one-shots are built on shared helpers
-  (`tone`, `noiseBurst`, `oneShotBus`). Theme changes are aligned to the next
+  (`tone`, `noiseBurst`, `oneShotBus`). Every layer runs through its own
+  `LAYER_PAN` panner and a send into one procedural reverb
+  (`ConvolverNode`, `buildReverbImpulse`); pads take a detuned second voice
+  (`detune` in `tone`) and accompaniment gets seeded micro-variations
+  (`humanizeLayers`). Theme changes are aligned to the next
   phrase of the scene's own meter (cats — 4 bars, letterPoem — 4/3 s, letterProse — 4 s); `setTheme(name,
   immediate)` enters right away (used when the minigame starts).
   One-shots: checkmate chime (`playCheckmateChime`), greeting chime

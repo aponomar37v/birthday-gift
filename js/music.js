@@ -17,6 +17,8 @@ let musicStarted = false;
 let musicStarting = false;   // защита от повторного запуска
 let layerGains = {};         // слой -> GainNode (включает/выключает слой)
 let menuGain = null;         // отдельная шина темы меню
+let reverbConvolver = null;  // общий ревер (ConvolverNode)
+let reverbReturn = null;     // его возврат в общий тракт
 let mainThemeRequested = false; // основную тему запросили до старта музыки
 
 // --- Общая сетка цикла: вальс 3/4, 90 BPM, 16 тактов (~32 с) ---
@@ -52,8 +54,8 @@ const MENU_BARS = 6;
 const MENU_LOOP_LEN = MENU_BAR * MENU_BARS; // 12 с
 
 // --- Уровни громкости ---
-const MUSIC_MASTER_GAIN = 0.2; // общая громкость музыки (fade-in мастера)
-const SFX_BUS_GAIN = 0.32;     // шина одношотов и интерфейсных звуков
+const MUSIC_MASTER_GAIN = 0.3;  // общая громкость музыки (fade-in мастера)
+const SFX_BUS_GAIN = 0.28;      // шина одношотов и интерфейсных звуков
 
 // ============================================================
 // Конфиг сцен
@@ -62,9 +64,9 @@ const SFX_BUS_GAIN = 0.32;     // шина одношотов и интерфе�
 // Сцена -> громкость, граница входа темы (сек) и активные слои.
 const SCENE_CONFIG = {
   chess: {
-    gain: 0.8,
+    gain: 0.9,
     phrase: LOOP_BAR,
-    layers: ['chessMelody', 'chessPad', 'chessBass'],
+    layers: ['chessMelody', 'chessPad', 'chessBass', 'chessCounter'],
   },
   cats: {
     gain: 1.0,
@@ -77,7 +79,7 @@ const SCENE_CONFIG = {
   minigame: {
     gain: 1.0,
     phrase: MINI_BAR,
-    layers: ['miniDrive', 'miniPulse', 'miniBells'],
+    layers: ['miniDrive', 'miniPulse', 'miniBells', 'miniDrums', 'miniLead'],
   },
   letterPoem: {
     gain: 1.0,
@@ -95,7 +97,39 @@ const SCENE_CONFIG = {
 const LAYER_FILTERS = {
   catsStrings: 2000,
   catsBrass: 2400,
+  miniLead: 2600,
 };
+
+// --- Реверберация: общий convolver с процедурным импульсом (ассетов нет) ---
+const REVERB_SECONDS = 2.2;     // длина хвоста
+const REVERB_PREDELAY = 0.012;  // пауза перед первыми отражениями — сухой сигнал не замыливается
+const REVERB_WET = 0.9;         // громкость возврата
+const REVERB_DEFAULT_SEND = 0.12; // send для слоёв, не перечисленных ниже
+
+// Насколько слой уходит в ревер. Хвосты колокольчиков и арфы — главные
+// носители «сказочности», бас и шумы держим почти сухими.
+const LAYER_REVERB_SEND = {
+  chessMelody: 0.30, chessPad: 0.16, chessCounter: 0.30, chessBass: 0.06,
+  catsLead: 0.28, catsHarp: 0.34, catsStrings: 0.30, catsPad: 0.18,
+  catsBass: 0.06, catsBrass: 0.20, catsTimp: 0.16, catsBells: 0.36,
+  miniDrive: 0.06, miniPulse: 0.14, miniBells: 0.30, miniDrums: 0.10, miniLead: 0.26,
+  letterPoemPad: 0.18, letterPoemStrings: 0.28, letterPoemBell: 0.34, letterPoemClick: 0.05,
+  letterProsePad: 0.18, letterProsePiano: 0.30,
+};
+
+// Панорама слоёв: арфа и колокольчики вправо, струны и брасс влево, бас по центру
+const LAYER_PAN = {
+  chessMelody: 0.12, chessPad: 0, chessCounter: -0.35, chessBass: 0,
+  catsLead: 0, catsHarp: 0.35, catsStrings: -0.30, catsPad: 0,
+  catsBass: 0, catsBrass: -0.22, catsTimp: -0.10, catsBells: 0.50,
+  miniDrive: -0.15, miniPulse: 0, miniBells: 0.30, miniDrums: 0, miniLead: 0.15,
+  letterPoemPad: 0, letterPoemStrings: -0.20, letterPoemBell: 0.25, letterPoemClick: 0.12,
+  letterProsePad: 0, letterProsePiano: -0.20,
+};
+
+// Send одношотов в тот же ревер — фанфары и перезвоны звучат в том же пространстве
+const SFX_REVERB_SEND = 0.12;
+const MENU_REVERB_SEND = 0.30;
 
 // ============================================================
 // Данные нот
@@ -107,10 +141,11 @@ const PROGRESSION = [
   'Am', 'Dm', 'G', 'C', 'F', 'Dm', 'E', 'Am',
 ];
 
-// Аккорды (струнный пэд) — регистр A3
+// Аккорды (струнный пэд) — ближайшее расположение вокруг A3–G4,
+// чтобы голоса не прыгали между тактами (например Dm — второе обращение)
 const CHORDS = {
   Am: [220.00, 261.63, 329.63], // A3 C4 E4
-  Dm: [293.66, 349.23, 440.00], // D4 F4 A4
+  Dm: [220.00, 293.66, 349.23], // A3 D4 F4
   G:  [246.94, 293.66, 392.00], // B3 D4 G4
   C:  [261.63, 329.63, 392.00], // C4 E4 G4
   F:  [220.00, 261.63, 349.23], // A3 C4 F4
@@ -133,22 +168,37 @@ const MELODY_NOTES = [
   [0, 0, 659.25, 1], [0, 1, 880.00, 1], [0, 2, 1046.50, 1],   // E5 A5 C6
   [1, 0, 1174.66, 1], [1, 1, 880.00, 1], [1, 2, 698.46, 1],   // D6 A5 F5
   [2, 0, 587.33, 1], [2, 1, 783.99, 1], [2, 2, 987.77, 1],    // D5 G5 B5
-  [3, 0, 1046.50, 1], [3, 1, 783.99, 1], [3, 2, 659.25, 1],   // C6 G5 E5
-  // Фраза 2 (F – Dm – E – Am)
-  [4, 0, 698.46, 1], [4, 1, 880.00, 1], [4, 2, 1046.50, 1],   // F5 A5 C6
-  [5, 0, 1174.66, 1], [5, 1, 880.00, 1], [5, 2, 698.46, 1],   // D6 A5 F5
-  [6, 0, 659.25, 1], [6, 1, 830.61, 1], [6, 2, 987.77, 1],    // E5 G#5 B5
-  [7, 0, 880.00, 2], [7, 2, 659.25, 1],                       // A5 (полторы доли) E5
+  [3, 0, 1046.50, 0.5], [3, 0.5, 987.77, 0.5], [3, 1, 783.99, 0.5], [3, 1.5, 698.46, 0.5], [3, 2, 659.25, 1], // C6 B5 G5 F5 E5 — нисходящий ход
+  // Фраза 2 (F – Dm – E – Am) — пунктир оживляет рисунок
+  [4, 0, 698.46, 1.5], [4, 1.5, 880.00, 0.5], [4, 2, 1046.50, 1],  // F5. A5 C6
+  [5, 0, 1174.66, 1.5], [5, 1.5, 880.00, 0.5], [5, 2, 698.46, 1],  // D6. A5 F5
+  [6, 0, 659.25, 1], [6, 1, 830.61, 0.5], [6, 1.5, 880.00, 0.5], [6, 2, 987.77, 1], // E5 G#5 A5 B5
+  [7, 0, 880.00, 1.5], [7, 1.5, 783.99, 0.5], [7, 2, 659.25, 1],   // A5. G5 E5
   // Фраза 3 — ниже на октаву, мягче
   [8, 0, 440.00, 1], [8, 1, 523.25, 1], [8, 2, 659.25, 1],    // A4 C5 E5
   [9, 0, 587.33, 1], [9, 1, 698.46, 1], [9, 2, 880.00, 1],    // D5 F5 A5
   [10, 0, 493.88, 1], [10, 1, 587.33, 1], [10, 2, 783.99, 1], // B4 D5 G5
-  [11, 0, 523.25, 1], [11, 1, 659.25, 1], [11, 2, 783.99, 1], // C5 E5 G5
+  [11, 0, 523.25, 0.5], [11, 0.5, 587.33, 0.5], [11, 1, 659.25, 1], [11, 2, 783.99, 1], // C5 D5 E5 G5 — восходящий ход
   // Фраза 4 — возвращение домой без высокого скачка
-  [12, 0, 1046.50, 1], [12, 1, 880.00, 1], [12, 2, 698.46, 1], // C6 A5 F5
-  [13, 0, 1174.66, 1], [13, 1, 880.00, 1], [13, 2, 698.46, 1],  // D6 A5 F5
-  [14, 0, 659.25, 1], [14, 1, 830.61, 1], [14, 2, 987.77, 1],   // E5 G#5 B5
-  [15, 0, 880.00, 3],                                          // A5 (весь такт)
+  [12, 0, 1046.50, 1.5], [12, 1.5, 880.00, 0.5], [12, 2, 698.46, 1],  // C6. A5 F5
+  [13, 0, 1174.66, 1.5], [13, 1.5, 880.00, 0.5], [13, 2, 698.46, 1],  // D6. A5 F5
+  [14, 0, 659.25, 1], [14, 1, 830.61, 0.5], [14, 1.5, 880.00, 0.5], [14, 2, 987.77, 1], // E5 G#5 A5 B5
+  // Стык цикла: спад A–G–F уводит в E5 первой доли нового прохода
+  [15, 0, 880.00, 1.5], [15, 1.5, 783.99, 0.5], [15, 2, 698.46, 1],   // A5. G5 F5
+];
+
+// Контрмелодия ниже основной — только в фразах 2 и 4.
+// Ноты идут со сдвигом на полторы доли (полиритмия с «ом-па-па»).
+// [такт, доля, частота, длительность в долях]
+const MELODY_COUNTER = [
+  [4, 0, 261.63, 1.5], [4, 1.5, 220.00, 1.5],   // C4 A3  (F)
+  [5, 0, 293.66, 1.5], [5, 1.5, 220.00, 1.5],   // D4 A3  (Dm)
+  [6, 0, 246.94, 1.5], [6, 1.5, 207.65, 1.5],   // B3 G#3 (E)
+  [7, 0, 220.00, 3],                            // A3     (Am)
+  [12, 0, 349.23, 1.5], [12, 1.5, 261.63, 1.5], // F4 C4  (F)
+  [13, 0, 293.66, 1.5], [13, 1.5, 220.00, 1.5], // D4 A3  (Dm)
+  [14, 0, 246.94, 1.5], [14, 1.5, 207.65, 1.5], // B3 G#3 (E)
+  [15, 0, 220.00, 3],                           // A3     (Am)
 ];
 
 // --- Котики: торжественно-эпичная тема (28 тактов по 6/8) ---
@@ -163,18 +213,19 @@ const CATS_PROGRESSION = [
   'F', 'G', 'C', 'C',
 ];
 
-// Аккорды котиков (C-dur с проходящими доминантами)
+// Аккорды котиков (C-dur с проходящими доминантами) — голоса держатся в
+// B3–G4, верхняя линия почти не прыгает между тактами
 const CHORDS_CATS = {
   C:   [261.63, 329.63, 392.00],          // C4 E4 G4
   'G/B': [246.94, 293.66, 392.00],        // B3 D4 G4
   Am:  [220.00, 261.63, 329.63],          // A3 C4 E4
   G7:  [196.00, 246.94, 293.66, 349.23],  // G3 B3 D4 F4
-  F:   [174.61, 220.00, 261.63],          // F3 A3 C4
+  F:   [220.00, 261.63, 349.23],          // A3 C4 F4
   'C/E': [164.81, 196.00, 261.63],        // E3 G3 C4
   Em:  [164.81, 196.00, 246.94],          // E3 G3 B3
   Dm:  [146.83, 174.61, 220.00],          // D3 F3 A3
   E7:  [164.81, 207.65, 246.94, 293.66],  // E3 G#3 B3 D4
-  G:   [196.00, 246.94, 293.66],          // G3 B3 D4
+  G:   [246.94, 293.66, 392.00],          // B3 D4 G4
 };
 
 // Бас — нижняя нота аккорда
@@ -244,7 +295,7 @@ const CHORDS_MINI = {
   C:  [130.81, 164.81, 196.00, 261.63],  // C3 E3 G3 C4
   G:  [146.83, 196.00, 246.94, 293.66],  // D3 G3 B3 D4
   D:  [146.83, 185.00, 220.00, 293.66],  // D3 F#3 A3 D4
-  B7: [123.47, 155.56, 185.00, 220.00],  // B2 D#3 F#3 A3
+  B7: [155.56, 185.00, 220.00, 246.94],  // D#3 F#3 A3 B3 (корень — в басе)
   Am: [130.81, 164.81, 220.00],          // C3 E3 A3
 };
 
@@ -258,6 +309,20 @@ const MINI_ROOTS = {
   Am: 110.00, // A2
 };
 
+// Лид мини-игры: входит со второй половины цикла (как брасс у котиков).
+// [такт, восьмая (0–7), частота, длительность в восьмых]
+const MINI_LEAD_NOTES = [
+  // (Am)
+  [8, 0, 440.00, 2], [8, 2, 523.25, 2], [8, 4, 659.25, 3], [8, 7, 523.25, 1],    // A4 C5 E5 C5
+  [9, 0, 659.25, 2], [9, 2, 493.88, 2], [9, 4, 783.99, 3], [9, 7, 587.33, 1],    // E5 B4 G5 D5
+  [10, 0, 523.25, 2], [10, 2, 659.25, 2], [10, 4, 783.99, 3], [10, 7, 659.25, 1], // C5 E5 G5 E5
+  [11, 0, 587.33, 2], [11, 2, 739.99, 2], [11, 4, 880.00, 3], [11, 7, 739.99, 1], // D5 F#5 A5 F#5
+  [12, 0, 659.25, 2], [12, 2, 783.99, 2], [12, 4, 987.77, 3], [12, 7, 783.99, 1], // E5 G5 B5 G5
+  [13, 0, 783.99, 2], [13, 2, 659.25, 2], [13, 4, 523.25, 3], [13, 7, 659.25, 1], // G5 E5 C5 E5
+  [14, 0, 440.00, 2], [14, 2, 523.25, 2], [14, 4, 659.25, 2], [14, 6, 440.00, 2], // A4 C5 E5 A4
+  [15, 0, 617.33, 2], [15, 2, 739.99, 2], [15, 4, 880.00, 4],                     // D#5 F#5 A5 (B7)
+];
+
 // --- Письмо-проза: нежная гармония в F-dur (мягкая субдоминанта к C-dur котиков) ---
 const LETTER_PROGRESSION = ['F', 'Am', 'Bb', 'C', 'Dm', 'Bb', 'C', 'F'];
 
@@ -266,19 +331,19 @@ const LETTER_PROGRESSION = ['F', 'Am', 'Bb', 'C', 'Dm', 'Bb', 'C', 'F'];
 const LETTER_POEM_PROGRESSION = ['F', 'Dm', 'Bb', 'C', 'F', 'Dm', 'Bb', 'C'];
 
 const CHORDS_LETTER = {
-  F:  [174.61, 220.00, 261.63], // F3 A3 C4
+  F:  [261.63, 349.23, 440.00], // C4 F4 A4
   Am: [220.00, 261.63, 329.63], // A3 C4 E4
   Bb: [233.08, 293.66, 349.23], // Bb3 D4 F4
   C:  [261.63, 329.63, 392.00], // C4 E4 G4
-  Dm: [146.83, 174.61, 220.00], // D3 F3 A3
+  Dm: [220.00, 293.66, 349.23], // A3 D4 F4
 };
 
 // --- Меню: тёплая короткая пьеса в F-dur (пад + арфа) ---
 const MENU_PROGRESSION = ['F', 'Dm', 'Bb', 'C', 'Bb', 'C'];
 
 const MENU_CHORDS = {
-  F:  [174.61, 220.00, 261.63], // F3 A3 C4
-  Dm: [146.83, 174.61, 220.00], // D3 F3 A3
+  F:  [261.63, 349.23, 440.00], // C4 F4 A4
+  Dm: [220.00, 293.66, 349.23], // A3 D4 F4
   Bb: [233.08, 293.66, 349.23], // Bb3 D4 F4
   C:  [261.63, 329.63, 392.00], // C4 E4 G4
 };
@@ -289,6 +354,17 @@ const MENU_ROOTS = {
   Bb: 116.54, // Bb2
   C: 130.81,  // C3
 };
+
+// Мелодия меню: простая тёплая тема в F-dur (прообраз шахматного мотива).
+// [такт, доля, частота, длительность в долях]
+const MENU_MELODY = [
+  [0, 0, 523.25, 1.5], [0, 1.5, 698.46, 1.5],   // C5 F5  (F)
+  [1, 0, 440.00, 1.5], [1, 1.5, 587.33, 1.5],   // A4 D5  (Dm)
+  [2, 0, 587.33, 1.5], [2, 1.5, 698.46, 1.5],   // D5 F5  (Bb)
+  [3, 0, 659.25, 3],                            // E5     (C)
+  [4, 0, 698.46, 1.5], [4, 1.5, 587.33, 1.5],   // F5 D5  (Bb)
+  [5, 0, 659.25, 1.5], [5, 1.5, 523.25, 1.5],   // E5 C5  (C)
+];
 
 // ============================================================
 // Слои: сборка нот
@@ -301,13 +377,22 @@ const LAYERS = {
   chessMelody: MELODY_NOTES.map(([bar, beat, freq, beats]) => ({
     t: bar * LOOP_BAR + beat * LOOP_BEAT,
     freq: freq,
-    dur: Math.max(0.5, beats * LOOP_BEAT * 0.95),
+    // 0.5 доли = короткая нота в ходе; раньше минимум был 0.5 с и «съедал» слот
+    dur: Math.max(0.15, beats * LOOP_BEAT * 0.95),
     type: 'sine',
     gain: 0.11,
     attack: 0.01,
   })),
   chessPad: [],
   chessBass: [],
+  chessCounter: MELODY_COUNTER.map(([bar, beat, freq, beats]) => ({
+    t: bar * LOOP_BAR + beat * LOOP_BEAT,
+    freq: freq,
+    dur: beats * LOOP_BEAT * 0.95,
+    type: 'triangle',
+    gain: 0.045,
+    attack: 0.25,
+  })),
 
   // Котики
   catsLead: MELODY_CATS.map(([bar, step, freq, steps]) => ({
@@ -330,6 +415,15 @@ const LAYERS = {
   miniDrive: [],
   miniPulse: [],
   miniBells: [],
+  miniDrums: [],
+  miniLead: MINI_LEAD_NOTES.map(([bar, step, freq, steps]) => ({
+    t: bar * MINI_BAR + step * MINI_STEP,
+    freq: freq,
+    dur: Math.max(0.15, steps * MINI_STEP * 0.9),
+    type: 'sawtooth',
+    gain: 0.07,
+    attack: 0.01,
+  })),
 
   // Письмо: стих — светлый марш-шаг, проза — фортепиано с падом
   letterPoemPad: [],
@@ -341,21 +435,41 @@ const LAYERS = {
 };
 
 // Вторые (вариативные) рисунки на чётный проход. Ключа нет — слой звучит как в LAYERS.
-const VARIANTS = { catsHarp: [], miniBells: [], letterPoemBell: [], letterProsePiano: [] };
+const VARIANTS = { catsHarp: [], miniBells: [], miniLead: [], letterPoemBell: [], letterProsePiano: [] };
 
-// Шахматы: пэд и бас по гармонии вальса
+// Третьи рисунки (второй нечётный проход): орнаменты и филлы
+const VARIANTS2 = {};
+
+// Шахматы: пэд и бас по гармонии вальса. Классический рисунок «ом-па-па»:
+// бас на «раз», два стаккато-аккорда на слабых долях, тихий пэд на весь такт.
 function buildChessLayers() {
   PROGRESSION.forEach((chord, bar) => {
     const start = bar * LOOP_BAR;
     const tones = CHORDS[chord];
 
-    // Струнный пэд — выдержанный аккорд на весь такт
-    tones.forEach((freq) => {
-      LAYERS.chessPad.push({ t: start, freq: freq, dur: LOOP_BAR * 0.98, type: 'sine', gain: 0.05, attack: 0.45 });
+    // «Ом» — тоника на «раз», короткая, чтобы освободить место для «па-па»
+    LAYERS.chessBass.push({
+      t: start, freq: BASS_NOTES[chord],
+      dur: LOOP_BEAT * 0.55, type: 'sine', gain: 0.18, attack: 0.015,
     });
 
-    // Бас — тоника на «раз»
-    LAYERS.chessBass.push({ t: start, freq: BASS_NOTES[chord], dur: LOOP_BAR * 0.9, type: 'sine', gain: 0.16, attack: 0.02 });
+    // «Па-па» — два стаккато-аккорда на доли 2 и 3
+    [1, 2].forEach((beat) => {
+      tones.forEach((freq) => {
+        LAYERS.chessPad.push({
+          t: start + beat * LOOP_BEAT, freq: freq,
+          dur: LOOP_BEAT * 0.62, type: 'triangle', gain: 0.045, attack: 0.012,
+        });
+      });
+    });
+
+    // Связующий выдержанный пэд — между тактами не остаётся дырок
+    tones.forEach((freq) => {
+      LAYERS.chessPad.push({
+        t: start, freq: freq, dur: LOOP_BAR * 0.98,
+        type: 'sine', gain: 0.022, attack: 0.5, detune: 7,
+      });
+    });
   });
 }
 
@@ -387,7 +501,7 @@ function buildMinigameLayers() {
           freq: freq,
           dur: 0.3,
           type: 'triangle',
-          gain: beat === 0 ? 0.07 : 0.06,
+          gain: beat === 0 ? 0.05 : 0.042,
           attack: 0.008,
         });
       });
@@ -404,6 +518,28 @@ function buildMinigameLayers() {
         attack: 0.008,
       });
     });
+
+    // Ударные: кик на 1 и 3, снейр на 2 и 4, хэт восьмыми с акцентом на сильных
+    [0, 2].forEach((beat) => {
+      LAYERS.miniDrums.push({
+        t: start + beat * MINI_BEAT, freq: 120, freqEnd: 45,
+        dur: 0.12, type: 'sine', gain: 0.13, attack: 0.003,
+      });
+    });
+    [1, 3].forEach((beat) => {
+      LAYERS.miniDrums.push({
+        t: start + beat * MINI_BEAT,
+        noise: true, dur: 0.14, gain: 0.075, attack: 0.001,
+        filter: 'bandpass', freqStatic: 1800, q: 1.2,
+      });
+    });
+    for (let i = 0; i < 8; i++) {
+      LAYERS.miniDrums.push({
+        t: start + i * MINI_STEP,
+        noise: true, dur: 0.04, gain: i % 2 === 0 ? 0.045 : 0.03, attack: 0.001,
+        filter: 'highpass', freqStatic: 7000, q: 0.8,
+      });
+    }
   });
 }
 
@@ -417,8 +553,8 @@ function buildLetterPoemLayers() {
 
     // Тёплый пад и мягкие струнные на всю строку
     tones.forEach((freq) => {
-      LAYERS.letterPoemPad.push({ t: start, freq: freq, dur: LETTER_POEM_PHRASE * 0.98, type: 'sine', gain: 0.045, attack: 0.33 });
-      LAYERS.letterPoemStrings.push({ t: start, freq: freq, dur: LETTER_POEM_PHRASE * 0.98, type: 'triangle', gain: 0.03, attack: 0.45 });
+      LAYERS.letterPoemPad.push({ t: start, freq: freq, dur: LETTER_POEM_PHRASE * 0.98, type: 'sine', gain: 0.045, attack: 0.33, detune: 6 });
+      LAYERS.letterPoemStrings.push({ t: start, freq: freq, dur: LETTER_POEM_PHRASE * 0.98, type: 'triangle', gain: 0.03, attack: 0.45, detune: 5 });
     });
 
     // Челеста: мотив-круг — 4 ноты, по ноте на стопу (долю)
@@ -433,7 +569,7 @@ function buildLetterPoemLayers() {
         t: start + beat * LETTER_POEM_BEAT,
         noise: true,
         dur: 0.025,
-        gain: beat === 0 ? 0.36 : 0.28,
+        gain: beat === 0 ? 0.16 : 0.12,
         attack: 0.001,
         filter: 'bandpass',
         freqStatic: beat === 0 ? 1500 : 1900,
@@ -451,7 +587,7 @@ function buildLetterProseLayers() {
 
     // Тёплый пад на всю фразу
     tones.forEach((freq) => {
-      LAYERS.letterProsePad.push({ t: start, freq: freq, dur: LETTER_PHRASE * 0.98, type: 'sine', gain: 0.05, attack: 1.4 });
+      LAYERS.letterProsePad.push({ t: start, freq: freq, dur: LETTER_PHRASE * 0.98, type: 'sine', gain: 0.05, attack: 1.4, detune: 7 });
     });
 
     // Фортепиано: мягкий рисунок восьмыми (8 нот за 4 с)
@@ -500,6 +636,19 @@ function buildVariantLayers() {
     });
   });
 
+  // Мини-игра: лид идёт синкопой вместо ровных восьмых
+  VARIANTS.miniLead = MINI_LEAD_NOTES.map(([bar, step, freq, steps]) => {
+    const syncopated = step % 4 === 2; // сдвигаем только «две» и «шесть»
+    return {
+      t: bar * MINI_BAR + (syncopated ? step + 1 : step) * MINI_STEP,
+      freq: freq,
+      dur: Math.max(0.15, (syncopated ? 1 : steps) * MINI_STEP * 0.9),
+      type: 'sawtooth',
+      gain: 0.07,
+      attack: 0.01,
+    };
+  });
+
   // Письмо-стих: круг челесты идёт в обратную сторону
   const poemBars = Math.round(LOOP_LEN / LETTER_POEM_PHRASE);
   for (let bar = 0; bar < poemBars; bar++) {
@@ -536,11 +685,11 @@ function buildCatsLayers() {
     tones.forEach((freq) => {
       LAYERS.catsPad.push({
         t: start, freq: freq, dur: CATS_BAR * 0.98,
-        type: 'sine', gain: 0.03 + 0.025 * build, attack: 0.22,
+        type: 'sine', gain: 0.03 + 0.025 * build, attack: 0.22, detune: 6,
       });
       LAYERS.catsStrings.push({
         t: start, freq: freq * 2, dur: CATS_BAR * 0.98,
-        type: 'triangle', gain: 0.018 + 0.022 * build, attack: 0.32,
+        type: 'triangle', gain: 0.018 + 0.022 * build, attack: 0.32, detune: 5,
       });
     });
 
@@ -615,6 +764,94 @@ buildVariantLayers();
 buildCatsLayers();
 
 // ============================================================
+// Микро-вариации: аккомпанемент звучит «по-живому»
+// ============================================================
+
+// Детерминированный PRNG: рисунок прохода не меняется между сессиями
+function makeRandom(seed) {
+  let s = seed >>> 0;
+  return function () {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Что получает микро-сдвиги. Мелодии, лиды, литавры и сеточные клики
+// держим строго по сетке — иначе сплывает каденция.
+const HUMANIZED_LAYERS = [
+  'chessPad', 'chessCounter', 'chessBass',
+  'catsHarp', 'catsStrings', 'catsPad', 'catsBass', 'catsBrass', 'catsBells',
+  'miniDrive', 'miniPulse', 'miniBells',
+  'letterPoemPad', 'letterPoemStrings', 'letterPoemBell',
+  'letterProsePad', 'letterProsePiano',
+];
+
+function humanizeNotes(notes, rnd) {
+  notes.forEach((note) => {
+    if (note.gain != null) note.gain = note.gain * (0.92 + rnd() * 0.16);
+    // Ноту не вытягиваем за границу цикла — иначе она уедет в чужой проход
+    if (note.t < LOOP_LEN - 0.05) note.t += rnd() * 0.012 - 0.006;
+  });
+}
+
+function humanizeLayers() {
+  const rnd = makeRandom(0x5EED1);
+  HUMANIZED_LAYERS.forEach((layer) => {
+    if (LAYERS[layer]) humanizeNotes(LAYERS[layer], rnd);
+    if (VARIANTS[layer]) humanizeNotes(VARIANTS[layer], rnd);
+  });
+}
+
+humanizeLayers();
+
+// ============================================================
+// Третий вариант прохода: орнаменты и филлы
+// ============================================================
+
+// Глубокая копия нот — вариант не должен менять базовый слой
+function copyNotes(notes) {
+  return notes.map((note) => {
+    const copy = {};
+    Object.keys(note).forEach((key) => { copy[key] = note[key]; });
+    return copy;
+  });
+}
+
+// Третьи рисунки: мелодия шахмат ярче, перезвон котиков и дробь мини-игры
+// украшают последний такт цикла
+function buildVariant2Layers() {
+  // Шахматы: третья фраза (обычно тихая, на октаву ниже) звучит ярко
+  VARIANTS2.chessMelody = copyNotes(LAYERS.chessMelody);
+  VARIANTS2.chessMelody.forEach((note) => {
+    const bar = Math.floor(note.t / LOOP_BAR);
+    if (bar >= 8 && bar <= 11) note.freq = note.freq * 2;
+  });
+
+  // Котики: восходящий перезвон в последнем такте вместо обычных искр
+  VARIANTS2.catsBells = copyNotes(LAYERS.catsBells);
+  [523.25, 659.25, 783.99, 1046.50, 1318.51, 1567.98].forEach((freq, i) => {
+    VARIANTS2.catsBells.push({
+      t: 27 * CATS_BAR + i * CATS_STEP, freq: freq,
+      dur: 0.5, type: 'sine', gain: 0.03, attack: 0.004,
+    });
+  });
+
+  // Мини-игра: дробь шестнадцатыми во второй половине последнего такта
+  VARIANTS2.miniDrums = copyNotes(LAYERS.miniDrums);
+  for (let i = 0; i < 8; i++) {
+    VARIANTS2.miniDrums.push({
+      t: 15 * MINI_BAR + (4 + i * 0.5) * MINI_STEP,
+      noise: true, dur: 0.05, gain: 0.05 + 0.04 * (i / 7), attack: 0.001,
+      filter: 'bandpass', freqStatic: 1600, q: 1.1,
+    });
+  }
+}
+
+buildVariant2Layers();
+
+// ============================================================
 // Базовые аудио-хелперы
 // ============================================================
 
@@ -640,14 +877,53 @@ function noiseBuffer(dur) {
   return buffer;
 }
 
+// Стерео-импульс для ревера: шум с экспоненциальным затуханием, вырезанный
+// по краям спектра однополюсными фильтрами. Ассеты не нужны, звук — как в зале.
+function buildReverbImpulse() {
+  const sr = audioContext.sampleRate;
+  const len = Math.max(1, Math.floor(sr * REVERB_SECONDS));
+  const preDelay = Math.floor(sr * REVERB_PREDELAY);
+  const buffer = audioContext.createBuffer(2, len, sr);
+
+  const lpA = 1 - Math.exp(-2 * Math.PI * 5000 / sr); // мягкий срез верхов
+  const hpA = Math.exp(-2 * Math.PI * 180 / sr);      // не даём низу мутнеть
+
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buffer.getChannelData(ch);
+    let lp = 0;
+    let hpX = 0;
+    let hpY = 0;
+    let peak = 0;
+    for (let i = 0; i < len; i++) {
+      if (i < preDelay) continue; // пред-задержка остаётся тишиной
+      const t = (i - preDelay) / (len - preDelay);
+      const env = Math.pow(1 - t, 2.6);
+
+      lp += lpA * ((Math.random() * 2 - 1) - lp);
+      hpY = hpA * (hpY + lp - hpX);
+      hpX = lp;
+
+      data[i] = hpY * env;
+      const abs = Math.abs(data[i]);
+      if (abs > peak) peak = abs;
+    }
+    // Нормируем канал, чтобы уровень ревера был предсказуем
+    const norm = peak > 0 ? 0.6 / peak : 1;
+    for (let i = 0; i < len; i++) data[i] *= norm;
+  }
+  return buffer;
+}
+
 // Однотоновый звук с огибающей. Опции:
 // at — когда начать; dur — длительность огибающей; gain — пик;
 // type — форма волны; attack — время атаки; sustainFrac — доля dur, до которой
 // держим пик (иначе сразу спад); glideTo/glideTime — глиссандо частоты;
-// stopAfter — хвост после dur для osc.stop; destination — куда подключить.
+// stopAfter — хвост после dur для osc.stop; destination — куда подключить;
+// detune — центы второго голоса (детюн-пара для тепла пэдов).
 function tone(o) {
   const dur = Math.max(0.01, o.dur);
-  const gain = Math.max(0.0002, o.gain);
+  // Детюн-пара звучит громче одной ноты — компенсируем пик
+  const gain = Math.max(0.0002, o.gain) / (o.detune ? 1.3 : 1);
   // Атака не должна переживать точку удержания — иначе события огибающей конфликтуют
   const attack = Math.min(o.attack != null ? o.attack : 0.008, dur * 0.7);
   const osc = audioContext.createOscillator();
@@ -666,9 +942,31 @@ function tone(o) {
   g.gain.exponentialRampToValueAtTime(0.0001, o.at + dur);
 
   osc.connect(g);
+
+  // Второй голос — чуть расстроенный, «живой» пэд вместо идеального синуса
+  let osc2 = null;
+  if (o.detune) {
+    osc2 = audioContext.createOscillator();
+    osc2.type = o.type || 'sine';
+    osc2.frequency.setValueAtTime(o.freq, o.at);
+    if (o.glideTo) {
+      const glideTime = o.glideTime != null ? o.glideTime : Math.min(dur, 0.28);
+      osc2.frequency.exponentialRampToValueAtTime(o.glideTo, o.at + glideTime);
+    }
+    osc2.detune.setValueAtTime(o.detune, o.at);
+    const mix = audioContext.createGain();
+    mix.gain.value = 0.7;
+    osc2.connect(mix);
+    mix.connect(g);
+  }
+
   g.connect(o.destination || sfxOutput());
   osc.start(o.at);
   osc.stop(o.at + dur + (o.stopAfter != null ? o.stopAfter : 0.02));
+  if (osc2) {
+    osc2.start(o.at);
+    osc2.stop(o.at + dur + (o.stopAfter != null ? o.stopAfter : 0.02));
+  }
 }
 
 // Шумовой всплеск через фильтр. Опции:
@@ -740,24 +1038,34 @@ function scheduleNote(note, time, destination) {
     sustainFrac: 0.7,
     glideTo: note.freqEnd,
     glideTime: note.freqEnd ? Math.min(note.dur, 0.5) : undefined,
+    detune: note.detune,
     destination: destination,
   });
 }
 
-// Предрассчитанные события прохода (обычный и вариативный) — плоские списки,
-// отсортированные по времени. Планировщик ставит ноты окнами с опережением.
-function buildPassEvents(useVariant) {
+// Сколько вариантов прохода чередуется (0 — базовый, 1 и 2 — с вариантами)
+const PASS_VARIANTS = 3;
+
+// Ноты слоя для конкретного варианта прохода: варианта нет — берём базовый
+function notesForVariant(layer, variant) {
+  if (variant === 1 && VARIANTS[layer] && VARIANTS[layer].length) return VARIANTS[layer];
+  if (variant === 2 && VARIANTS2[layer] && VARIANTS2[layer].length) return VARIANTS2[layer];
+  return LAYERS[layer];
+}
+
+// Предрассчитанные события прохода — плоские списки, отсортированные по времени.
+// Планировщик ставит ноты окнами с опережением.
+function buildPassEvents(variant) {
   const events = [];
   Object.keys(LAYERS).forEach((layer) => {
-    const variant = VARIANTS[layer];
-    const notes = (useVariant && variant && variant.length) ? variant : LAYERS[layer];
+    const notes = notesForVariant(layer, variant);
     notes.forEach((note) => events.push({ layer: layer, note: note, t: note.t }));
   });
   events.sort((a, b) => a.t - b.t);
   return events;
 }
 
-const PASS_EVENTS = [buildPassEvents(false), buildPassEvents(true)];
+const PASS_EVENTS = [0, 1, 2].map((variant) => buildPassEvents(variant));
 
 // Окно планирования: ноты ставятся заранее на SCHEDULE_LOOKAHEAD секунд вперёд,
 // но не весь 32-секундный проход разом (иначе сотни осцилляторов на пике).
@@ -780,7 +1088,7 @@ function advancePass() {
   passIndex++;
   passStartTime += LOOP_LEN;
   passEventIndex = 0;
-  passEvents = PASS_EVENTS[passIndex % 2];
+  passEvents = PASS_EVENTS[passIndex % PASS_VARIANTS];
 }
 
 // Сколько целых проходов цикла «уехало» в прошлое (вкладка была в фоне).
@@ -802,7 +1110,7 @@ function schedulerTick() {
     passIndex += behind;
     passStartTime += behind * LOOP_LEN;
     passEventIndex = 0;
-    passEvents = PASS_EVENTS[passIndex % 2];
+    passEvents = PASS_EVENTS[passIndex % PASS_VARIANTS];
   }
 
   while (passEventIndex < passEvents.length) {
@@ -844,7 +1152,7 @@ function buildMenuEvents() {
 
     // Тёплый пад на весь такт
     tones.forEach((freq) => {
-      events.push({ t: start, note: { freq: freq, dur: MENU_BAR * 0.98, type: 'sine', gain: 0.05, attack: 0.5 } });
+      events.push({ t: start, note: { freq: freq, dur: MENU_BAR * 0.98, type: 'sine', gain: 0.06, attack: 0.5, detune: 6 } });
     });
 
     // Мягкий бас на «раз»
@@ -857,9 +1165,18 @@ function buildMenuEvents() {
       ? [tones[0], tones[1], tones[2], tones[0] * 2, tones[2], tones[1]]
       : [tones[2], tones[1], tones[0], tones[2], tones[1], tones[0] * 2];
     figure.forEach((freq, i) => {
-      events.push({ t: start + i * step, note: { freq: freq, dur: 0.5, type: 'sine', gain: 0.03, attack: 0.01 } });
+      events.push({ t: start + i * step, note: { freq: freq, dur: 0.5, type: 'sine', gain: 0.022, attack: 0.01 } });
     });
   });
+
+  // Мелодия поверх арфы — чтобы меню звучало пьесой, а не фоном
+  MENU_MELODY.forEach(([bar, beat, freq, beats]) => {
+    events.push({
+      t: bar * MENU_BAR + beat * MENU_BEAT,
+      note: { freq: freq, dur: beats * MENU_BEAT * 0.95, type: 'triangle', gain: 0.07, attack: 0.05, detune: 6 },
+    });
+  });
+
   events.sort((a, b) => a.t - b.t);
   return events;
 }
@@ -987,6 +1304,21 @@ function duckMusic(seconds) {
   currentTheme = null;
 }
 
+// Крупный одношот приглушает музыку целиком, не убирая слои:
+// звуковой «удар» пробивает, а фон остаётся. Слои при этом не теряются.
+function duckFor(seconds, depth) {
+  if (!audioContext || !musicGainNode) return;
+  const now = audioContext.currentTime;
+  const g = musicGainNode.gain;
+  const target = MUSIC_MASTER_GAIN * (1 - depth);
+  // Музыка и так тише целевого уровня (fade-in или stopMusic) — приглушать нечего
+  if (g.value <= target) return;
+  g.cancelScheduledValues(now);
+  g.setValueAtTime(g.value, now);
+  g.linearRampToValueAtTime(target, now + 0.3);
+  g.linearRampToValueAtTime(MUSIC_MASTER_GAIN, now + seconds);
+}
+
 // Плавно гасит всю музыку и останавливает планировщик (для финала)
 let stopMusicTimer = null;
 
@@ -1014,11 +1346,11 @@ function stopMusic(seconds) {
 // Общий мастер-чейн: мягкий лимитер
 function createMasterChain() {
   const limiter = audioContext.createDynamicsCompressor();
-  limiter.threshold.value = -6;
+  limiter.threshold.value = -4;
   limiter.knee.value = 6;
   limiter.ratio.value = 12;
-  limiter.attack.value = 0.003;
-  limiter.release.value = 0.25;
+  limiter.attack.value = 0.005;
+  limiter.release.value = 0.15;
   limiter.connect(audioContext.destination);
   masterOut = limiter;
 }
@@ -1063,13 +1395,22 @@ function startMusic() {
       musicGainNode.gain.setValueAtTime(0, audioContext.currentTime);
       musicGainNode.gain.linearRampToValueAtTime(MUSIC_MASTER_GAIN, audioContext.currentTime + 2);
 
+      // Общий ревер: convolver с процедурным импульсом и его возврат
+      reverbConvolver = audioContext.createConvolver();
+      reverbConvolver.buffer = buildReverbImpulse();
+      reverbReturn = audioContext.createGain();
+      reverbReturn.gain.value = REVERB_WET;
+      reverbConvolver.connect(reverbReturn);
+      reverbReturn.connect(musicGainNode);
+
       // Создаём шины слоёв (пока все выключены)
       layerGains = {};
       Object.keys(LAYERS).forEach((layer) => {
         const g = audioContext.createGain();
         g.gain.setValueAtTime(0, audioContext.currentTime);
 
-        // Часть слоёв пропускаем через мягкий lowpass
+        // Сухой тракт слоя: мягкий lowpass (по желанию) -> панорама -> мастер
+        let tail = g;
         const cutoff = LAYER_FILTERS[layer];
         if (cutoff) {
           const filter = audioContext.createBiquadFilter();
@@ -1077,9 +1418,26 @@ function startMusic() {
           filter.frequency.value = cutoff;
           filter.Q.value = 0.7;
           g.connect(filter);
-          filter.connect(musicGainNode);
-        } else {
-          g.connect(musicGainNode);
+          tail = filter;
+        }
+
+        let out = tail;
+        if (audioContext.createStereoPanner) {
+          const panner = audioContext.createStereoPanner();
+          panner.pan.value = LAYER_PAN[layer] != null ? LAYER_PAN[layer] : 0;
+          tail.connect(panner);
+          out = panner;
+        }
+        out.connect(musicGainNode);
+
+        // Отправка в общий ревер (после громкости слоя — затухание слоя
+        // останавливает подачу, но хвост в convolver звучит дальше)
+        const send = LAYER_REVERB_SEND[layer] != null ? LAYER_REVERB_SEND[layer] : REVERB_DEFAULT_SEND;
+        if (send > 0) {
+          const sendNode = audioContext.createGain();
+          sendNode.gain.value = send;
+          out.connect(sendNode);
+          sendNode.connect(reverbConvolver);
         }
 
         layerGains[layer] = g;
@@ -1090,6 +1448,16 @@ function startMusic() {
       menuGain.gain.setValueAtTime(0, audioContext.currentTime);
       menuGain.gain.linearRampToValueAtTime(1, audioContext.currentTime + 1.5);
       menuGain.connect(musicGainNode);
+      const menuSend = audioContext.createGain();
+      menuSend.gain.value = MENU_REVERB_SEND;
+      menuGain.connect(menuSend);
+      menuSend.connect(reverbConvolver);
+
+      // Одношоты звучат в том же пространстве, что и музыка
+      const sfxSend = audioContext.createGain();
+      sfxSend.gain.value = SFX_REVERB_SEND;
+      sfxGain.connect(sfxSend);
+      sfxSend.connect(reverbConvolver);
 
       musicStarted = true;
       musicStarting = false;
@@ -1249,6 +1617,7 @@ function playCatsTransitionSound() {
   const now = audioContext.currentTime + 0.02;
   if (now < longTransitionUntil) return; // предыдущий длинный ризер ещё звучит
   longTransitionUntil = now + 6.5;
+  duckFor(6.5, 0.35);
   const bus = oneShotBus(1, 6500, now);
 
   // Арфа крадётся вверх по C-dur с лёгким ускорением
@@ -1274,6 +1643,7 @@ function playSupernovaSound() {
   if (!ensureAudio()) return;
 
   const now = audioContext.currentTime + 0.02;
+  duckFor(2.6, 0.4);
   const bus = oneShotBus(1, 2400, now);
 
   // Низкий гул с длинным хвостом
