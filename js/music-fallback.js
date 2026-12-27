@@ -8,8 +8,11 @@
   'use strict';
 
   const ua = navigator.userAgent || '';
-  // Firefox для Android; FxiOS (iOS) не подходит — там WebKit
-  const isFirefoxAndroid = /Firefox\//.test(ua) && /Android/.test(ua);
+  const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  // Firefox для Android; FxiOS (iOS) не подходит — там WebKit.
+  // «Версия для ПК» в Firefox Android прячет Android из UA, но тач-указатель
+  // (pointer: coarse) остаётся — ловим и этот случай.
+  const isFirefoxAndroid = /Firefox\//.test(ua) && (/Android/.test(ua) || coarse);
   // Ручная проверка резервного плеера на десктопе: ?audio=html
   const forced = /[?&]audio=html(?:&|$)/.test(location.search);
   if (!isFirefoxAndroid && !forced) return;
@@ -108,8 +111,8 @@
     const run = () => {
       try { fetch(AUDIO_DIR + file, { cache: 'force-cache' }).catch(() => {}); } catch (e) { /* старый браузер */ }
     };
-    if (document.readyState === 'complete') run();
-    else window.addEventListener('load', run, { once: true });
+    if (document.readyState !== 'loading') run();
+    else document.addEventListener('DOMContentLoaded', run, { once: true });
   }
 
   // --- Общий тикер фейдов музыки ---
@@ -476,4 +479,10 @@
   window.playCatLandSound = function () { playSfx(SFX.catLand); };
   window.playTypingSound = function () { playTyping(); };
   window.playEnvelopeSound = function () { playSfx(SFX.envelope); };
+
+  // Прогреваем первые файлы ещё до первого касания, чтобы музыка стартовала
+  // без задержки на загрузку (fetch без play() не требует жеста пользователя)
+  warmFile(loopFileFor('menu'));
+  warmFile(loopFileFor('chess'));
+  Object.keys(SFX).forEach((key) => warmFile(SFX[key]));
 })();
