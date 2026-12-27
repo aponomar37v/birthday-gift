@@ -1,5 +1,5 @@
 // ===== СЮРПРИЗ-ЦЕПОЧКА =====
-function startSurprise() {
+function enterSurprise() {
   // Низкий гул и приглушение вальса на пороге перехода
   playCatsTransitionSound();
   duckMusic(0.8);
@@ -187,9 +187,9 @@ function startSurprise() {
       spawnSupernova(centerX, centerY, supernovaStars);
     }, 4800);
 
-    // Этап 5: сборка котиков на проявившемся небе
+    // Этап 5: переход к сборке котиков на проявившемся небе
     sceneTimeout(() => {
-      showCatsWithStarAssembly();
+      dispatch('catsReady');
     }, 7500);
   }, 1800); // сокращённая драматическая пауза
 }
@@ -382,7 +382,10 @@ function catArtMarkup() {
 }
 
 // ===== Слой 1: Котики со сборкой из звёзд =====
-function showCatsWithStarAssembly() {
+// Рантайм сцены котиков живёт от входа в cats.assembling до выхода из сцены
+let catsRuntime = null;
+
+function enterCatsAssembling() {
   setTheme('cats');
   const layer = document.getElementById('catsLayer');
 
@@ -478,10 +481,8 @@ function showCatsWithStarAssembly() {
 
   // Поздравление: пауза ~2 с после появления последнего котика, затем сияние
   function scheduleGreeting() {
-    if (greetingTimer || viewedCats.size >= totalCats) return;
     greetingTimer = sceneTimeout(() => {
       greetingTimer = null;
-      if (viewedCats.size >= totalCats) return;
       if (greetingEl) greetingEl.classList.add('cats-layer__greeting--visible');
       // Праздничный перезвон вместе с появлением поздравления
       playGreetingChime();
@@ -518,21 +519,22 @@ function showCatsWithStarAssembly() {
       <div class="cat__flowers">${cat.flowers}</div>
     `;
 
-    catEl.addEventListener('click', () => {
-      // «Мур» своей высоты — при каждом клике
-      playCatMeowSound(MEOW_PITCH[cat.color] || 350);
-      // Показываем пожелание в нижней плашке
-      showBottomSheet(cat.dialog);
-      createHeartBurst(catEl);
-
-      // Отмечаем котика как просмотренного
-      viewedCats.add(cat.pos);
-      checkAllCatsViewed();
-    });
+    // Клик по котику — событие графа; ссылку на элемент кладём в данные котика
+    cat.el = catEl;
+    catEl.addEventListener('click', () => dispatch('catClick', cat));
 
     catsRow.appendChild(catEl);
     catElements.push(catEl);
   });
+
+  // Рантайм для действий графа (catClick) и входа в интерактивную фазу
+  catsRuntime = {
+    viewedCats,
+    meowPitch: MEOW_PITCH,
+    showBottomSheet,
+    checkAllCatsViewed,
+    scheduleGreeting,
+  };
 
   // Этап 4: Звёзды собираются в котиков
   // Получаем позиции будущих котиков (после небольшой задержки для рендера)
@@ -614,23 +616,84 @@ function showCatsWithStarAssembly() {
           createSparkles(targetPos.x, targetPos.y);
           sceneTimeout(() => createSparkles(targetPos.x, targetPos.y), 80);
 
-          // Последний котик появился — запускаем показ поздравления
+          // Последний котик появился — граф переводит сцену в интерактивную фазу
           if (catIndex === cats.length - 1) {
-            scheduleGreeting();
+            dispatch('catsShown');
           }
         }, 2800); // Ждём пока все звёзды завершат анимацию и исчезнут
       }, catIndex * 1400); // Интервал между котиками
     });
   }, 300);
 
-  // Кнопка «Хочу ещё!» — ведёт к мини-игре
-  document.getElementById('btnMore').addEventListener('click', () => {
-    // Тема котиков уходит за 0.5 с; тема мини-игры войдёт сразу с началом бега
-    duckMusic(0.5);
-    // Ждём полного затухания котиков (0.9 с), затем показываем мини-игру
-    transitionToScene(layer, 'cats-layer--visible', showMinigame, 900);
-  });
+  // Кнопка «Хочу ещё!» — ведёт к мини-игре; повторный клик отсечёт фаза
+  document.getElementById('btnMore').addEventListener('click', () => dispatch('catsDone'));
 }
+
+// Клик по котику (событие catClick): «мур», пожелание, сердечки, счётчик
+defineAction('catClick', (cat) => {
+  const runtime = catsRuntime;
+  if (!runtime || !cat || !cat.el) return;
+
+  // «Мур» своей высоты — при каждом клике
+  playCatMeowSound(runtime.meowPitch[cat.color] || 350);
+  // Показываем пожелание в нижней плашке
+  runtime.showBottomSheet(cat.dialog);
+  createHeartBurst(cat.el);
+
+  // Отмечаем котика как просмотренного
+  runtime.viewedCats.add(cat.pos);
+  runtime.checkAllCatsViewed();
+});
+
+// Интерактивная фаза: все котики на месте, запускаем таймер приветствия
+function enterCatsInteracting() {
+  if (catsRuntime) catsRuntime.scheduleGreeting();
+}
+
+// Кнопка «Хочу ещё!» нажата: гасим слой и через паузу показываем мини-игру
+function enterCatsLeaving() {
+  // Тема котиков уходит за 0.5 с; тема мини-игры войдёт сразу с началом бега
+  duckMusic(0.5);
+  const layer = document.getElementById('catsLayer');
+  if (layer) layer.classList.remove('cats-layer--visible');
+  // Ждём полного затухания котиков (0.9 с), затем переходим к мини-игре
+  sceneTimeout(() => dispatch('minigameStart'), 900);
+}
+
+// Уход из сцены котиков: чистим её DOM и элементы, добавленные напрямую в body
+function exitCatsState(ctx) {
+  if (sceneOf(ctx.to) === 'cats') return; // остаёмся внутри сцены котиков
+  catsRuntime = null;
+  const layer = document.getElementById('catsLayer');
+  if (layer) layer.innerHTML = '';
+  document.querySelectorAll('.cat-flash, .cat-ring, .heart-burst').forEach((el) => el.remove());
+}
+
+// ===== Состояния сцен в графе =====
+registerState('surprise.playing', {
+  enter: enterSurprise,
+  exit(ctx) {
+    if (sceneOf(ctx.to) === 'surprise') return;
+    // Таймеры уборки частиц отменяются сценой — убираем остатки сразу
+    document.querySelectorAll('#surpriseDim, .sparkle, .cell-star, .supernova-flash, .supernova-ring')
+      .forEach((el) => el.remove());
+    const boardElement = document.getElementById('board');
+    if (boardElement) boardElement.classList.remove('board--pause');
+  },
+});
+
+registerState('cats.assembling', {
+  enter: enterCatsAssembling,
+  exit: exitCatsState,
+});
+registerState('cats.interacting', {
+  enter: enterCatsInteracting,
+  exit: exitCatsState,
+});
+registerState('cats.leaving', {
+  enter: enterCatsLeaving,
+  exit: exitCatsState,
+});
 
 // ===== Взрыв сердечек при клике на котика =====
 function createHeartBurst(element) {

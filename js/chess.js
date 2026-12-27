@@ -1,5 +1,5 @@
 /**
- * Космошахматы — Фаза 2: 3 задачки на мат
+ * Космошахматы — 3 задачки на мат
  * Пользователь ставит мат белыми. Чёрные фигуры не ходят.
  */
 
@@ -81,35 +81,35 @@ function updateHighlights() {
 const PUZZLES = [
   {
     board: [
-      // row 0 = rank 8
+      // строка 0 = горизонталь 8
       [null, null, null, null, null, null, { type: 'K', color: 'b' }, null],
-      // row 1 = rank 7
+      // строка 1 = горизонталь 7
       [null, null, null, null, null, { type: 'P', color: 'b' }, { type: 'P', color: 'b' }, { type: 'P', color: 'b' }],
-      // rows 2-6 empty
+      // строки 2–6 пустые
       Array(8).fill(null),
       Array(8).fill(null),
       Array(8).fill(null),
       Array(8).fill(null),
       Array(8).fill(null),
-      // row 7 = rank 1
+      // строка 7 = горизонталь 1
       [null, null, null, null, null, null, { type: 'K', color: 'w' }, null],
     ],
-    // White rook on a7 (row 1, col 0) — added after board init
+    // Белая ладья на a7 (строка 1, столбец 0) — вне сетки board
     extraPieces: [{ type: 'R', color: 'w', row: 1, col: 0 }],
   },
   {
     board: [
-      // row 0 = rank 8
+      // строка 0 = горизонталь 8
       [null, null, null, null, null, null, null, { type: 'K', color: 'b' }],
       Array(8).fill(null),
       Array(8).fill(null),
       Array(8).fill(null),
-      // row 4 = rank 4
+      // строка 4 = горизонталь 4
       [null, null, { type: 'B', color: 'w' }, null, null, null, null, null],
       Array(8).fill(null),
-      // row 5 = rank 3
+      // строка 6 = горизонталь 2
       [null, null, null, null, null, null, { type: 'Q', color: 'w' }, null],
-      // row 7 = rank 1
+      // строка 7 = горизонталь 1
       [null, null, null, null, null, null, { type: 'K', color: 'w' }, null],
     ],
     extraPieces: [{ type: 'R', color: 'w', row: 7, col: 0 }],
@@ -118,16 +118,16 @@ const PUZZLES = [
     board: [
       Array(8).fill(null),
       Array(8).fill(null),
-      // row 2 = rank 6
+      // строка 2 = горизонталь 6
       [null, null, null, { type: 'P', color: 'b' }, { type: 'P', color: 'b' }, { type: 'P', color: 'b' }, null, null],
-      // row 3 = rank 5
+      // строка 3 = горизонталь 5
       [null, null, null, null, { type: 'K', color: 'b' }, null, null, null],
-      // row 4 = rank 4
+      // строка 4 = горизонталь 4
       [null, null, { type: 'B', color: 'w' }, null, null, null, null, null],
       Array(8).fill(null),
-      // row 6 = rank 2
+      // строка 6 = горизонталь 2
       [null, null, null, null, null, { type: 'Q', color: 'w' }, null, null],
-      // row 7 = rank 1
+      // строка 7 = горизонталь 1
       [null, null, null, { type: 'K', color: 'w' }, null, null, null, null],
     ],
     extraPieces: [{ type: 'R', color: 'w', row: 7, col: 7 }],
@@ -147,6 +147,60 @@ function init() {
   updateUI();
   setupEventListeners();
 }
+
+// Вход в состояние игры: из меню — старт первой задачи, после мата — смена задачи
+registerState('chess.playing', {
+  enter({ from, event }) {
+    if (from === 'menu') {
+      showGameContainer();
+      // После меню запускаем основную тему (шахматы) — она входит с такта 8
+      startMainTheme('chess');
+      init();
+      return;
+    }
+    if (event === 'nextPuzzle') {
+      currentPuzzleIndex++;
+      loadPuzzle(currentPuzzleIndex);
+      renderBoard();
+      updateUI();
+      const boardElement = document.getElementById('board');
+      if (boardElement) boardElement.style.opacity = '1';
+    }
+  },
+});
+
+// Мат зафиксирован: доска больше не принимает клики, пока идёт пауза и
+// смена задачи/переход к сюрпризу (в chess.resolving события chessClick нет)
+registerState('chess.resolving', {
+  enter({ payload }) {
+    const isLast = !!(payload && payload.last);
+    const boardElement = document.getElementById('board');
+
+    // Даём прочитать «Мат!», затем гасим попап и меняем сцену
+    sceneTimeout(() => {
+      const popup = document.querySelector('.cosmic-popup');
+      if (popup) popup.classList.remove('cosmic-popup--visible');
+
+      if (isLast) {
+        dispatch('surprise');
+        return;
+      }
+
+      // Доска гаснет, внутри паузы подменяем задачу, затем проявляется
+      if (boardElement) {
+        boardElement.style.transition = 'opacity 0.4s ease';
+        boardElement.style.opacity = '0';
+      }
+      sceneTimeout(() => dispatch('nextPuzzle'), 450);
+    }, 900);
+  },
+  exit(ctx) {
+    // Уходим из шахмат в сюрприз — убираем попап, чей таймер отменится сценой
+    if (sceneOf(ctx.to) === 'chess') return;
+    const popup = document.querySelector('.cosmic-popup');
+    if (popup) popup.remove();
+  },
+});
 
 // ===== Загрузка задачи =====
 function loadPuzzle(index) {
@@ -179,47 +233,50 @@ function updateUI() {
 }
 
 // ===== Обработка кликов =====
+// Клик по доске — событие графа; в chess.resolving оно не разрешено,
+// поэтому клики во время паузы после мата и смены задачи игнорируются
 function setupEventListeners() {
   const boardElement = document.getElementById('board');
-
-  boardElement.addEventListener('click', (e) => {
-    const cell = e.target.closest('.cell');
-    if (!cell) return;
-
-    const row = parseInt(cell.dataset.row);
-    const col = parseInt(cell.dataset.col);
-
-    if (!selectedCell) {
-      // Выбор фигуры
-      const piece = board[row][col];
-      if (piece && piece.color === 'w') {
-        selectedCell = { row, col };
-        playChessSound('select');
-        renderBoard();
-      }
-    } else {
-      // Попытка хода
-      if (selectedCell.row === row && selectedCell.col === col) {
-        // Снятие выделения
-        selectedCell = null;
-        renderBoard();
-        return;
-      }
-
-      const validMoves = getValidMoves(selectedCell.row, selectedCell.col);
-      const isValidMove = validMoves.some(m => m.row === row && m.col === col);
-
-      if (isValidMove) {
-        makeMove(selectedCell.row, selectedCell.col, row, col);
-      } else {
-        // Недопустимый ход — снятие выделения
-        selectedCell = null;
-        playChessSound('error');
-        renderBoard();
-      }
-    }
-  });
+  boardElement.addEventListener('click', (e) => dispatch('chessClick', e));
 }
+
+defineAction('chessClick', (e) => {
+  const cell = e.target.closest('.cell');
+  if (!cell) return;
+
+  const row = parseInt(cell.dataset.row);
+  const col = parseInt(cell.dataset.col);
+
+  if (!selectedCell) {
+    // Выбор фигуры
+    const piece = board[row][col];
+    if (piece && piece.color === 'w') {
+      selectedCell = { row, col };
+      playChessSound('select');
+      renderBoard();
+    }
+  } else {
+    // Попытка хода
+    if (selectedCell.row === row && selectedCell.col === col) {
+      // Снятие выделения
+      selectedCell = null;
+      renderBoard();
+      return;
+    }
+
+    const validMoves = getValidMoves(selectedCell.row, selectedCell.col);
+    const isValidMove = validMoves.some(m => m.row === row && m.col === col);
+
+    if (isValidMove) {
+      makeMove(selectedCell.row, selectedCell.col, row, col);
+    } else {
+      // Недопустимый ход — снятие выделения
+      selectedCell = null;
+      playChessSound('error');
+      renderBoard();
+    }
+  }
+});
 
 // ===== Выполнение хода =====
 // Снимок доски для отката неудачного хода
@@ -266,7 +323,7 @@ function makeMove(fromRow, fromCol, toRow, toCol) {
     }
     showCosmicPopup('Мат! 🎉 Задача решена!', 2500);
 
-    advanceAfterCheckmate();
+    dispatch('solved', { last: currentPuzzleIndex >= PUZZLES.length - 1 });
   } else if (isKingInCheck('b')) {
     // Шах, но не мат — откат
     rollbackMove(prevBoard);
@@ -276,36 +333,6 @@ function makeMove(fromRow, fromCol, toRow, toCol) {
     rollbackMove(prevBoard);
     showCosmicPopup('Попробуй ещё раз!', 1500);
   }
-}
-
-// Плавная смена задачи — попап гаснет, доска растворяется и проявляется
-function advanceAfterCheckmate() {
-  const isLast = currentPuzzleIndex >= PUZZLES.length - 1;
-  const boardElement = document.getElementById('board');
-
-  // Даём прочитать «Мат!», затем гасим попап и меняем сцену
-  sceneTimeout(() => {
-    const popup = document.querySelector('.cosmic-popup');
-    if (popup) popup.classList.remove('cosmic-popup--visible');
-
-    if (isLast) {
-      startSurprise();
-      return;
-    }
-
-    // Доска гаснет, внутри паузы подменяем задачу, затем проявляется
-    if (boardElement) {
-      boardElement.style.transition = 'opacity 0.4s ease';
-      boardElement.style.opacity = '0';
-    }
-    sceneTimeout(() => {
-      currentPuzzleIndex++;
-      loadPuzzle(currentPuzzleIndex);
-      renderBoard();
-      updateUI();
-      if (boardElement) boardElement.style.opacity = '1';
-    }, 450);
-  }, 900);
 }
 
 // ===== Анимация успеха — золотое свечение доски =====

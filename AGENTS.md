@@ -18,33 +18,46 @@ required — keep the responsive rules working.
 - `style.css` — all styling in one file, split into sections by
   `/* ===== ... ===== */` comments; theme is `:root` CSS variables.
 - `js/` — all logic, split by feature (plain `<script>` tags, no modules):
+  - `state.js` — the hard state graph (`TRANSITIONS`, `dispatch`, `forceState`,
+    `registerState`, `defineAction`) and scene-owned timers (`sceneTimeout`);
+    **must be loaded first**
   - `chess.js` — constants, `PUZZLES`, state, `init`, board render/UI, move rules
-  - `surprise.js` — `startSurprise`, sparkles, starry sky, cats
+  - `surprise.js` — `enterSurprise`, sparkles, starry sky, cats
   - `minigame.js` — the obstacle minigame + finish celebration
   - `letter.js` — letter + typewriter
   - `music.js` — Web Audio engine: one seamless waltz loop + per-scene layers
-  - `menu.js` — main menu («Космошахматы») (`showMainMenu`, `startGame`)
-  - `debug.js` — `dev` debug mode
+  - `menu.js` — main menu («Космошахматы») (`setupMenu`, `showMainMenu`)
+  - `debug.js` — `dev` debug mode (scene jumps via `forceState`)
   - `main.js` — bootstrap; **must be loaded last**
 - `.gitignore` — the project is a git repo.
 
 ## How the app is wired (non-obvious)
-- It is a linear scripted experience, not a router: main menu → 3 chess puzzles →
-  `startSurprise()` → cats → minigame → letter (final scene, stays on screen).
-  Scenes are chained with `sceneTimeout` (cancellable scene timers, defined in
-  `debug.js`) and `--visible` classes on the layers. `startSurprise` ends the
-  board: pieces fly in, cells become stars that gather at the board centre and
-  then burst outward as a two-armed supernova (`spawnSupernova`), which seeds
-  the starry sky before the cats assemble. Minigame→letter: the finish gift
-  opens (camera zoom, lid lifts, gold sparks are drawn in) and a warm bloom
-  floods the screen, from which the letter flies in (`startLetterTransition`,
+- It is a linear scripted experience governed by a hard state graph in
+  `state.js`: main menu → 3 chess puzzles → surprise → cats → minigame →
+  letter (final scene, stays on screen). States look like `scene.phase`
+  (`chess.playing`, `chess.resolving`, `cats.assembling`, `minigame.running`,
+  `letter.poemTyping`, ...); the only way to change state is
+  `dispatch(event, payload)`, which checks the edge in `TRANSITIONS`. Input
+  handlers dispatch events instead of calling scene functions directly;
+  `forceState` is the debug-only escape hatch. Enter/exit hooks registered in
+  each feature file sync the layer, stars, and music.
+- `sceneTimeout` is owned by the current scene (the state prefix before the
+  dot): switching scenes or calling `forceState` cancels its pending timers,
+  so callbacks never leak into a later scene. `--visible` classes on the layers
+  are presentation only. `enterSurprise` (`surprise.playing`) ends the board:
+  pieces fly in, cells become stars that gather at the board centre and then
+  burst outward as a two-armed supernova (`spawnSupernova`), which seeds the
+  starry sky before the cats assemble. Minigame→letter: the finish gift opens
+  (camera zoom, lid lifts, gold sparks are drawn in) and a warm bloom floods
+  the screen, from which the letter flies in (`enterMinigameTransitioning`,
   `spawnGiftBloom`, `spawnGiftInflow`).
-- Scripts are classic globals, not modules. Feature files call each other's
-  functions at runtime (after load), so their order does not matter — but the
-  bootstrap calls (`showMainMenu()`, `setupDebugMode()`, `setupMusicAutostart()`)
+- Scripts are classic globals, not modules. Feature files register their
+  states/actions at load time, so `state.js` must load first; bootstrap calls
+  (`setupDebugMode()`, `setupMusicAutostart()`, `setupMenu()`, `dispatch('boot')`)
   live in `main.js`, which must be last.
 - Global mutable state (`board`, `selectedCell`, `minigameState`, ...); no state
-  library. Scenes re-render by replacing `innerHTML` / toggling layer classes; the
+  library. Scenes are phases of the single state graph (`isState()`);
+  they re-render by replacing `innerHTML` / toggling layer classes; the
   chess board is built once and updated in place (`ensureBoardCells`,
   `updateBoardPieces`, `updateHighlights`).
 - Chess is custom (`getValidMoves`, `isCheckmate`, ...). Board is 8×8, row 0 =
@@ -65,8 +78,8 @@ required — keep the responsive rules working.
   (`state.scale`), so hitboxes, jump height and obstacle coordinates stay in the
   same px. When adding any new px constant to the minigame, keep it in the
   reference space (don't multiply by `state.scale`). The gift camera zoom in
-  `startLetterTransition` divides its `transform-origin` by `state.scale` and
-  scales by `1.8 / scale` for the same visual result on every screen.
+  `enterMinigameTransitioning` divides its `transform-origin` by `state.scale`
+  and scales by `1.8 / scale` for the same visual result on every screen.
 - Minigame controls: keyboard `↑`/`↓` on desktop; on `(pointer: coarse)` the
   `.mg-controls` buttons (`#mgJumpBtn`, `#mgDuckBtn`) call `doJump`/`doDuck` on
   `pointerdown`. The layer uses `touch-action: none` to block scroll/pull-to-refresh.

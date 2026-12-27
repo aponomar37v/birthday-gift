@@ -1,12 +1,15 @@
 // ===== Главное меню «Космошахматы» =====
+// Клик по кнопке — единственное событие меню; повторные клики отсечёт граф
+function setupMenu() {
+  const playBtn = document.getElementById('menuPlay');
+  if (playBtn) {
+    playBtn.addEventListener('click', () => dispatch('play'));
+  }
+}
+
 function showMainMenu() {
   const menu = document.getElementById('menuLayer');
   if (!menu) return;
-
-  const playBtn = document.getElementById('menuPlay');
-  if (playBtn) {
-    playBtn.addEventListener('click', startGame, { once: true });
-  }
 
   // Меню перекрывает звёздный фон body — не анимируем его вхолостую
   setStarsPaused(true);
@@ -34,11 +37,8 @@ function showGameContainer() {
   if (container) container.classList.add('container--visible');
 }
 
-// Старт игры: прячем меню и запускаем первую задачу
-function startGame() {
-  hideMainMenu();
-  showGameContainer();
-  // После меню запускаем основную тему (шахматы) — она входит с такта 8
-  startMainTheme('chess');
-  init();
-}
+// Вход в меню и выход из него — рёбра графа состояний
+registerState('menu', {
+  enter: showMainMenu,
+  exit: hideMainMenu,
+});

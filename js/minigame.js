@@ -41,7 +41,7 @@ const AIR_VARIANTS = ['laundry', 'bird', 'garland', 'bat'];
 const GROUND_BOTTOM = 38; // низ наземных от земли, px
 const AIR_BOTTOM = 84;    // низ воздушных от земли, px
 
-// Действия котика: резче, чем раньше (900 мс)
+// Действия котика: прыжок и присед
 const JUMP_DURATION = 750; // мс
 const JUMP_HEIGHT = 88;    // px
 const DUCK_DURATION = 650; // мс
@@ -160,7 +160,9 @@ function createMinigameState() {
 // Полярная система координат: X — % ширины трека, всё остальное — px
 // от внутренней (без рамки) области трека.
 
-function showMinigame() {
+// Свежий вход в мини-игру: строим сцену, состояние и геометрию.
+// Запуск цикла и подписки ввода — в enter-хуке состояния minigame.running.
+function setupMinigameScene() {
   // Тема входит сразу, без ожидания такта — ровно с началом бега
   setTheme('minigame', true);
   const layer = document.getElementById('minigameLayer');
@@ -255,33 +257,54 @@ function showMinigame() {
 
   // Тач-кнопки прыжка и приседа
   bindMinigameTouchControls();
+}
 
-  // Обработчики клавиатуры
-  minigameKeyHandler = (e) => {
-    if (!minigameState || !minigameState.running) return;
-    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      e.preventDefault();
-      if (e.key === 'ArrowUp' && minigameState.catAction === null) {
-        doJump();
-      } else if (e.key === 'ArrowDown' && minigameState.catAction === null) {
-        doDuck();
+// Подписки ввода на время забега (клавиатура, ресайз, поворот экрана)
+function bindMinigameControls() {
+  if (!minigameKeyHandler) {
+    minigameKeyHandler = (e) => {
+      if (!isState('minigame.running') || !minigameState) return;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (e.key === 'ArrowUp' && minigameState.catAction === null) {
+          doJump();
+        } else if (e.key === 'ArrowDown' && minigameState.catAction === null) {
+          doDuck();
+        }
       }
-    }
-  };
+    };
+  }
 
-  minigameKeyUpHandler = (e) => {
-    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      e.preventDefault();
-    }
-  };
+  if (!minigameKeyUpHandler) {
+    minigameKeyUpHandler = (e) => {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+      }
+    };
+  }
 
   document.addEventListener('keydown', minigameKeyHandler);
   document.addEventListener('keyup', minigameKeyUpHandler);
   window.addEventListener('resize', handleMinigameResize);
   window.addEventListener('orientationchange', handleMinigameResize);
+}
 
-  // Запуск игрового цикла на requestAnimationFrame
-  minigameRAF = requestAnimationFrame(gameLoop);
+// Снятие подписок ввода при выходе из фазы забега
+function unbindMinigameControls() {
+  if (minigameKeyHandler) {
+    document.removeEventListener('keydown', minigameKeyHandler);
+    minigameKeyHandler = null;
+  }
+  if (minigameKeyUpHandler) {
+    document.removeEventListener('keyup', minigameKeyUpHandler);
+    minigameKeyUpHandler = null;
+  }
+  window.removeEventListener('resize', handleMinigameResize);
+  window.removeEventListener('orientationchange', handleMinigameResize);
+  if (minigameResizeTimer) {
+    clearTimeout(minigameResizeTimer);
+    minigameResizeTimer = null;
+  }
 }
 
 // Основной указатель «грубый» (палец) — на нём показываем экранные кнопки
@@ -296,7 +319,7 @@ function bindMinigameTouchControls() {
   const press = (action) => (e) => {
     // Гасим прокрутку и синтетический клик — действие уже выполнено
     e.preventDefault();
-    if (!minigameState || !minigameState.running) return;
+    if (!isState('minigame.running') || !minigameState) return;
     action();
   };
   if (jump) jump.addEventListener('pointerdown', press(doJump));
@@ -389,7 +412,7 @@ function gameLoop(timestamp) {
       minigameEls.goal.style.transform = `translateX(${(state.goalX / 100) * width}px)`;
       // Котик пересёк финиш (финиш дошёл до позиции котика ~12%)
       if (state.goalX <= 12) {
-        minigameWin();
+        dispatch('win');
         return;
       }
     }
@@ -427,6 +450,8 @@ function gameLoop(timestamp) {
 
   // --- Проверка столкновений ---
   checkCollisions();
+  // Провал мог остановить забег и снять состояние — кадр не продолжаем
+  if (!minigameState || !minigameState.running) return;
 
   // --- Рендер котика ---
   renderCat();
@@ -616,7 +641,7 @@ function checkCollisions() {
     }
 
     obs.collided = true;
-    gameOver();
+    dispatch('fail');
     return;
   }
 }
@@ -756,13 +781,9 @@ function hideMinigameFail() {
   }
 }
 
-function gameOver() {
+// Вход в фазу провала: цикл и ввод уже остановлены exit-хуком minigame.running
+function enterMinigameFailed() {
   if (!minigameState) return;
-  minigameState.running = false;
-  if (minigameRAF) {
-    cancelAnimationFrame(minigameRAF);
-    minigameRAF = null;
-  }
 
   // Звук провала — грустное «мяу»
   playCatFailSound();
@@ -783,10 +804,7 @@ function gameOver() {
 
   text.innerHTML = 'Ой! Кошечка споткнулась 🙀<br>Попробуй ещё раз!';
 
-  card.onclick = () => {
-    card.onclick = null;
-    resetMinigame();
-  };
+  card.onclick = () => dispatch('retry');
   requestAnimationFrame(() => fail.classList.add('minigame__fail--visible'));
 
   // Карточка влетает с ударом, затем переходит в мягкую пульсацию
@@ -857,27 +875,18 @@ function showFinishCelebration() {
   sceneTimeout(() => burst.remove(), 4000);
 }
 
-function minigameWin() {
-  if (!minigameState) return;
-  minigameState.running = false;
-  if (minigameRAF) {
-    cancelAnimationFrame(minigameRAF);
-    minigameRAF = null;
-  }
-
-  // На всякий случай убрать оверлей провала
-  hideMinigameFail();
-
+// Вход в фазу празднования финиша (цикл уже остановлен exit-хуком running)
+function enterMinigameCelebrating() {
   // Празднование финиша
   showFinishCelebration();
 
   // +3 с на празднование, затем — плавный переход к письму
-  sceneTimeout(startLetterTransition, 3000);
+  sceneTimeout(() => dispatch('celebrationDone'), 3000);
 }
 
 // Переход к письму: наезд на подарок, крышка открывается, тёплый свет
 // заливает экран — и из этого света прилетает письмо
-function startLetterTransition() {
+function enterMinigameTransitioning() {
   const game = document.querySelector('.obstacle-game');
   const title = document.querySelector('.minigame__title');
   const hint = document.querySelector('.minigame__hint');
@@ -943,7 +952,10 @@ function startLetterTransition() {
   sceneTimeout(() => cleanupMinigame(), 6000);
 
   // 5) Из света прилетает письмо (когда залив уже погас)
-  sceneTimeout(() => showLetter(true, giftStart), 6800);
+  sceneTimeout(
+    () => dispatch('letterIn', { fromLight: true, startPoint: giftStart }),
+    6800
+  );
 }
 
 // Тёплый свет, выливающийся из подарка и заливающий экран
@@ -1028,32 +1040,12 @@ function resetMinigame() {
     minigameEls.goal.style.transform = '';
   }
 
-  // Сбросить котика
+  // Сбросить котика (ретрай бывает только из фазы провала: позы win/exit недостижимы)
   const cat = minigameEls.cat;
   if (cat) {
     cat.style.transform = '';
-    cat.style.opacity = '';
-    cat.style.transition = '';
-    cat.classList.remove(
-      'mg-cat--jump', 'mg-cat--duck', 'obstacle-game__cat--win',
-      'obstacle-game__cat--exit', 'mg-cat--fall'
-    );
+    cat.classList.remove('mg-cat--jump', 'mg-cat--duck', 'mg-cat--fall');
   }
-
-  // Сбросить состояние перехода к письму (наезд, открытый подарок, погашенные подписи)
-  const game = document.querySelector('.obstacle-game');
-  if (game) {
-    game.style.transform = '';
-    game.style.transformOrigin = '';
-    game.style.transition = '';
-  }
-  const gift = document.getElementById('mgGift');
-  if (gift) gift.classList.remove('mg-gift--open', 'mg-gift--glow');
-  document.querySelectorAll('.minigame__title, .minigame__hint').forEach((el) => {
-    el.style.opacity = '';
-    el.style.transition = '';
-  });
-  document.querySelectorAll('.finish-title, .finish-confetti').forEach((el) => el.remove());
 
   // Пересоздать state — заново строим и сценарий, и геометрию
   minigameState = createMinigameState();
@@ -1073,21 +1065,8 @@ function cleanupMinigame() {
     minigameRAF = null;
   }
 
-  // Убрать обработчики клавиатуры
-  if (minigameKeyHandler) {
-    document.removeEventListener('keydown', minigameKeyHandler);
-    minigameKeyHandler = null;
-  }
-  if (minigameKeyUpHandler) {
-    document.removeEventListener('keyup', minigameKeyUpHandler);
-    minigameKeyUpHandler = null;
-  }
-  window.removeEventListener('resize', handleMinigameResize);
-  window.removeEventListener('orientationchange', handleMinigameResize);
-  if (minigameResizeTimer) {
-    clearTimeout(minigameResizeTimer);
-    minigameResizeTimer = null;
-  }
+  // Убрать обработчики ввода
+  unbindMinigameControls();
 
   // Обнулить state
   minigameState = null;
@@ -1101,6 +1080,7 @@ function cleanupMinigame() {
 
   // Сбросить наезд камеры, когда слой уже погас (чтобы не было рывка при повторном показе)
   sceneTimeout(() => {
+    if (!isScene('minigame')) return;
     const game = document.querySelector('.obstacle-game');
     if (!game) return;
     game.style.transform = '';
@@ -1108,3 +1088,48 @@ function cleanupMinigame() {
     game.style.transition = '';
   }, 1000);
 }
+
+// ===== Состояния мини-игры в графе =====
+registerState('minigame.running', {
+  enter({ from }) {
+    if (from === 'minigame.failed') {
+      // Повтор после провала: та же сцена, перезапускаем забег
+      bindMinigameControls();
+      resetMinigame();
+      return;
+    }
+    // Свежий вход (из котиков или отладки)
+    setupMinigameScene();
+    bindMinigameControls();
+    minigameRAF = requestAnimationFrame(gameLoop);
+  },
+  exit() {
+    // Любой выход из забега (провал, победа, отладка) останавливает цикл и ввод
+    if (minigameState) minigameState.running = false;
+    if (minigameRAF) {
+      cancelAnimationFrame(minigameRAF);
+      minigameRAF = null;
+    }
+    unbindMinigameControls();
+  },
+});
+
+registerState('minigame.failed', {
+  enter: enterMinigameFailed,
+  exit() {
+    const card = document.getElementById('minigameFailCard');
+    if (card) card.onclick = null;
+  },
+});
+
+registerState('minigame.celebrating', {
+  enter: enterMinigameCelebrating,
+});
+
+registerState('minigame.transitioning', {
+  enter: enterMinigameTransitioning,
+  exit() {
+    // Уход к письму (или сброс отладки): сцена мини-игры должна быть погашена
+    cleanupMinigame();
+  },
+});

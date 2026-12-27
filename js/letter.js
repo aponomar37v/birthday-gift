@@ -65,15 +65,19 @@ const LETTER_PROSE = `Дорогая Туточка!
 Ты — моя звёздочка с неба.
 Обнимаю крепко-крепко.`;
 
-function showLetter(fromLight, startPoint) {
+// Вход в стих: из перехода мини-игры письмо входит сразу, из отладки — обычно
+function enterLetterPoemTyping({ payload }) {
+  const fromLight = !!(payload && payload.fromLight);
+  const startPoint = payload && payload.startPoint;
   // Из перехода письмо входит сразу; обычный вход — по границе музыкальной фразы
-  setTheme('letterPoem', !!fromLight);
+  setTheme('letterPoem', fromLight);
   const layer = document.getElementById('letterLayer');
 
   // Письмо снова на фоне звёздного неба — возвращаем анимацию звёзд
   const sky = document.getElementById('sky');
   if (sky) sky.classList.remove('sky--paused');
 
+  layer.classList.remove('letter-layer--prose');
   layer.classList.add('letter-layer--visible');
   setStarsPaused(true);
 
@@ -94,25 +98,25 @@ function showLetter(fromLight, startPoint) {
     prose: false,
     fromLight: fromLight,
     startPoint: startPoint,
-    onComplete: showOpenSecondButton,
+    onComplete: () => dispatch('typed'),
   });
 }
 
 // После первого письма показываем кнопку перехода ко второму
-function showOpenSecondButton() {
+function enterLetterPoemReady() {
   const layer = document.getElementById('letterLayer');
-  if (!layer || layer.querySelector('.letter__more')) return;
+  if (!layer) return;
 
   const btn = document.createElement('button');
   btn.className = 'btn-more letter__more';
   btn.innerHTML = '<span class="btn-more__icon">💌</span> Что же ещё?';
-  btn.addEventListener('click', openSecondLetter, { once: true });
+  btn.addEventListener('click', () => dispatch('more'));
   layer.appendChild(btn);
   requestAnimationFrame(() => btn.classList.add('btn-more--visible'));
 }
 
 // Переход ко второму письму: первое гаснет, затем печатается проза
-function openSecondLetter() {
+function enterLetterProseTyping() {
   const layer = document.getElementById('letterLayer');
   const current = layer ? layer.querySelector('.letter') : null;
   if (!layer || !current) return;
@@ -138,7 +142,7 @@ function openSecondLetter() {
       text: LETTER_PROSE,
       signature: 'Твой Буся 🌸',
       prose: true,
-      onComplete: endLetterScene,
+      onComplete: () => dispatch('typed'),
     });
   }, 600);
 }
@@ -184,7 +188,7 @@ function renderLetter(opts) {
 }
 
 // Финал: письмо остаётся, ниже него — финальный акцент и кнопка перезапуска
-function endLetterScene() {
+function enterLetterFinale() {
   const layer = document.getElementById('letterLayer');
   if (!layer) return;
 
@@ -199,8 +203,6 @@ function endLetterScene() {
 
 // Финальный акцент ниже письма и перезапуск
 function showLetterFinale() {
-  if (document.querySelector('.letter-finale')) return;
-
   const layer = document.getElementById('letterLayer');
   if (!layer) return;
 
@@ -224,7 +226,7 @@ function showLetterFinale() {
   });
 
   const replay = finale.querySelector('#letterReplay');
-  replay.addEventListener('click', () => location.reload(), { once: true });
+  replay.addEventListener('click', () => dispatch('replay'));
 }
 
 // ===== Печатный эффект =====
@@ -304,4 +306,13 @@ function typewriterEffect(text, elementId, onComplete) {
 
   type();
 }
+
+// ===== Состояния письма в графе =====
+registerState('letter.poemTyping', { enter: enterLetterPoemTyping });
+registerState('letter.poemReady', { enter: enterLetterPoemReady });
+registerState('letter.proseTyping', { enter: enterLetterProseTyping });
+registerState('letter.finale', { enter: enterLetterFinale });
+
+// «Пройти ещё раз» — единственное действие самоперехода letter.finale
+defineAction('replay', () => location.reload());
 

@@ -1575,7 +1575,7 @@ function playFinishChord() {
 }
 
 // Переход к письму: тёплый подъём, раскрытие подарка, залив света
-// и шелест бумаги. Биты синхронизированы с startLetterTransition.
+// и шелест бумаги. Биты синхронизированы с enterMinigameTransitioning.
 function playLetterTransition() {
   if (!ensureAudio()) return;
 
