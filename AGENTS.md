@@ -107,7 +107,9 @@ required — keep the responsive rules working.
   parallel damped combs + allpass diffusers; no `ConvolverNode` — its 2.2 s
   impulse overloaded the audio thread on phones); pads take a detuned second voice
   (`detune` in `tone`) and accompaniment gets seeded micro-variations
-  (`humanizeLayers`). Theme changes are aligned to the next
+  (`humanizeLayers`). Finished sources disconnect on `onended` (`releaseOnEnded`)
+  and noise bursts reuse one cached white-noise buffer: iOS Safari crackles when
+  the audio graph grows or many fresh buffers play. Theme changes are aligned to the next
   phrase of the scene's own meter (cats — 4 bars, letterPoem — 4/3 s, letterProse — 4 s); `setTheme(name,
   immediate)` enters right away (used when the minigame starts).
   One-shots: checkmate chime (`playCheckmateChime`), greeting chime
@@ -125,7 +127,10 @@ required — keep the responsive rules working.
   In debug mode, keys `1`/`2`/`3` jump to cats/minigame/letter.
 - `style.css` is one file, split into sections; keep new rules inside the relevant
   section — there is no single source of truth. Mobile rules live in the
-  `Адаптив: узкие экраны` / low-height `@media` blocks at the end of the file.
+  `Телефоны: меньше постоянной перерисовки`, `Адаптив: узкие экраны` / low-height
+  `@media` blocks at the end of the file. The coarse-pointer block drops
+  `backdrop-filter` and endless shimmer/pulse animations — they starved the
+  audio thread on iOS; check sound on a phone before re-adding them.
   Gate any new `:hover` style with `@media (hover: hover)` (hover sticks on
   touch), and prefer `100dvh`/`env(safe-area-inset-*)` over raw `vh` on iOS.
 - Commit messages: short, lowercase, imperative, English, `<area>: <change>` —

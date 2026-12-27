@@ -2547,6 +2547,28 @@ body.body--stars-paused::before {
   pointer-events: auto;
 }
 
+/* ===== Телефоны: меньше постоянной перерисовки ===== */
+/* Бесконечные анимации фона текста, пульсация тени и backdrop-filter дорого
+   стоят мобильному рендереру; на iOS перегруженный главный поток срывает
+   аудиопоток (слышно как треск). Оставляем статичный вид без потери смысла. */
+@media (pointer: coarse) {
+  .cosmic-popup,
+  .cat-dialog,
+  .mg-controls__btn {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .menu__title,
+  .cats-layer__greeting--visible .cats-layer__greeting-shimmer {
+    animation: none;
+  }
+
+  .minigame__fail-card--ready {
+    animation: none;
+  }
+}
+
 /* ===== Адаптив: узкие экраны (телефоны) ===== */
 @media (max-width: 560px) {
   body {

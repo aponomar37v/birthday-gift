@@ -876,14 +876,33 @@ function ensureAudio() {
   return true;
 }
 
-// Кусок белого шума с линейным затуханием — основа «шорохов» и тиков.
-function noiseBuffer(dur) {
-  const buffer = audioContext.createBuffer(1, Math.ceil(audioContext.sampleRate * dur), audioContext.sampleRate);
+// Один общий буфер белого шума на всё приложение. Раньше на каждый «шорох»
+// выделялся свой AudioBuffer, а на iOS Safari частая игра свежих буферов даёт
+// характерный треск. Разные всплески стартуют со случайного смещения.
+const NOISE_BUFFER_SECONDS = 5.3; // с запасом под самый длинный свист (5 с)
+let noiseSourceBuffer = null;
+
+function noiseBuffer() {
+  if (noiseSourceBuffer) return noiseSourceBuffer;
+  const len = Math.ceil(audioContext.sampleRate * NOISE_BUFFER_SECONDS);
+  const buffer = audioContext.createBuffer(1, len, audioContext.sampleRate);
   const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) {
-    data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-  }
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  noiseSourceBuffer = buffer;
   return buffer;
+}
+
+// Рвём связи отыгравших узлов сразу по окончании источника, не дожидаясь
+// сборщика мусора: иначе граф на телефонах разрастается и начинает трещать.
+function releaseOnEnded(source, nodes) {
+  source.onended = () => {
+    try { source.disconnect(); } catch (e) { /* уже отключён */ }
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i];
+      if (!node) continue;
+      try { node.disconnect(); } catch (e) { /* уже отключён */ }
+    }
+  };
 }
 
 // Алгоритмический ревер: две всепроходные задержки для плотности и четыре
@@ -1003,6 +1022,7 @@ function tone(o) {
 
   // Второй голос — чуть расстроенный, «живой» пэд вместо идеального синуса
   let osc2 = null;
+  let mix = null;
   if (o.detune) {
     osc2 = audioContext.createOscillator();
     osc2.type = o.type || 'sine';
@@ -1012,7 +1032,7 @@ function tone(o) {
       osc2.frequency.exponentialRampToValueAtTime(o.glideTo, o.at + glideTime);
     }
     osc2.detune.setValueAtTime(o.detune, o.at);
-    const mix = audioContext.createGain();
+    mix = audioContext.createGain();
     mix.gain.value = 0.7;
     osc2.connect(mix);
     mix.connect(g);
@@ -1025,33 +1045,39 @@ function tone(o) {
     osc2.start(o.at);
     osc2.stop(o.at + dur + (o.stopAfter != null ? o.stopAfter : 0.02));
   }
+  releaseOnEnded(osc, [g, osc2, mix]);
 }
 
 // Шумовой всплеск через фильтр. Опции:
 // filter — тип фильтра; freqFrom/freqTo — срез (freqTo включает свип за dur);
 // q — добротность; gain/attack — огибающая; at/dur — время.
 function noiseBurst(o) {
+  const dur = Math.max(0.01, o.dur);
+  const noise = noiseBuffer();
   const src = audioContext.createBufferSource();
-  src.buffer = noiseBuffer(o.dur);
+  src.buffer = noise;
+  // Случайное смещение в общем буфере — одинаковых шорохов не бывает
+  const offset = Math.random() * Math.max(0, noise.duration - dur - 0.1);
 
   const filter = audioContext.createBiquadFilter();
   filter.type = o.filter || 'bandpass';
   if (o.freqStatic) filter.frequency.value = o.freqStatic;
   else if (o.freqRange) filter.frequency.setValueAtTime(o.freqRange[0] + Math.random() * o.freqRange[1], o.at);
   else if (o.freqFrom) filter.frequency.setValueAtTime(o.freqFrom, o.at);
-  if (o.freqTo) filter.frequency.exponentialRampToValueAtTime(o.freqTo, o.at + (o.sweep || o.dur));
+  if (o.freqTo) filter.frequency.exponentialRampToValueAtTime(o.freqTo, o.at + (o.sweep || dur));
   if (o.q != null) filter.Q.value = o.q;
 
   const g = audioContext.createGain();
   g.gain.setValueAtTime(0.0001, o.at);
   g.gain.linearRampToValueAtTime(o.gain, o.at + (o.attack != null ? o.attack : 0.01));
-  g.gain.exponentialRampToValueAtTime(0.0001, o.at + o.dur);
+  g.gain.exponentialRampToValueAtTime(0.0001, o.at + dur);
 
   src.connect(filter);
   filter.connect(g);
   g.connect(o.destination || sfxOutput());
-  src.start(o.at);
-  src.stop(o.at + o.dur + (o.stopAfter != null ? o.stopAfter : 0.02));
+  src.start(o.at, offset);
+  src.stop(o.at + dur + (o.stopAfter != null ? o.stopAfter : 0.02));
+  releaseOnEnded(src, [filter, g]);
 }
 
 // Одноразовая шина для группы звуков; отключается сама через releaseMs.
@@ -1794,6 +1820,7 @@ function playCatMeowSound(pitchBase) {
   osc.stop(now + dur + 0.03);
   vibrato.start(now);
   vibrato.stop(now + dur + 0.03);
+  releaseOnEnded(osc, [filter, g, vibrato, vibratoGain]);
 }
 
 // Короткий упругий «бойнг» прыжка котика
@@ -1864,6 +1891,7 @@ function playCatFailSound() {
   osc.stop(now + 1.1);
   vibrato.start(now);
   vibrato.stop(now + 1.1);
+  releaseOnEnded(osc, [filter, oscGain, vibrato, vibratoGain]);
 
   // Комичный «спад» в конце
   tone({ freq: 300, at: now + 0.9, dur: 0.4, gain: 0.09, type: 'triangle', glideTo: 120, glideTime: 0.35, attack: 0.05, stopAfter: 0.05 });
