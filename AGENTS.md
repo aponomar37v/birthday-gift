@@ -103,8 +103,9 @@ required — keep the responsive rules working.
   (`createMasterChain`) has a limiter; `MUSIC_MASTER_GAIN`/`SFX_BUS_GAIN` set the
   music master and one-shot bus levels, and one-shots are built on shared helpers
   (`tone`, `noiseBurst`, `oneShotBus`). Every layer runs through its own
-  `LAYER_PAN` panner and a send into one procedural reverb
-  (`ConvolverNode`, `buildReverbImpulse`); pads take a detuned second voice
+  `LAYER_PAN` panner and a send into one procedural reverb (`createReverb`:
+  parallel damped combs + allpass diffusers; no `ConvolverNode` — its 2.2 s
+  impulse overloaded the audio thread on phones); pads take a detuned second voice
   (`detune` in `tone`) and accompaniment gets seeded micro-variations
   (`humanizeLayers`). Theme changes are aligned to the next
   phrase of the scene's own meter (cats — 4 bars, letterPoem — 4/3 s, letterProse — 4 s); `setTheme(name,

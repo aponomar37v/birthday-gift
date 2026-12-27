@@ -17,7 +17,7 @@ let musicStarted = false;
 let musicStarting = false;   // защита от повторного запуска
 let layerGains = {};         // слой -> GainNode (включает/выключает слой)
 let menuGain = null;         // отдельная шина темы меню
-let reverbConvolver = null;  // общий ревер (ConvolverNode)
+let reverbInput = null;      // общий ревер: вход (алгоритмический, без свёртки)
 let reverbReturn = null;     // его возврат в общий тракт
 let mainThemeRequested = false; // основную тему запросили до старта музыки
 
@@ -100,11 +100,20 @@ const LAYER_FILTERS = {
   miniLead: 2600,
 };
 
-// --- Реверберация: общий convolver с процедурным импульсом (ассетов нет) ---
-const REVERB_SECONDS = 2.2;     // длина хвоста
+// --- Реверберация: алгоритмическая (гребёнки + всепроходные), без свёртки ---
+// ConvolverNode с двухсекундным стерео-импульсом на телефонах перегружал
+// аудиопоток и давал треск; здесь только Delay/Biquad/Gain — на порядок дешевле.
+const REVERB_SECONDS = 2.2;     // желаемое время затухания (RT60)
 const REVERB_PREDELAY = 0.012;  // пауза перед первыми отражениями — сухой сигнал не замыливается
 const REVERB_WET = 0.9;         // громкость возврата
 const REVERB_DEFAULT_SEND = 0.12; // send для слоёв, не перечисленных ниже
+const REVERB_MIN_HZ = 180;      // низ в ревер не пускаем, чтобы хвост не мутнел
+const REVERB_DAMPING_HZ = 3200; // срез верхов в петлях гребёнок
+const REVERB_DIFFUSION = [0.0071, 0.0113]; // всепроходные диффузоры, сек
+const REVERB_DIFFUSION_G = 0.55;
+const REVERB_COMBS = [0.0897, 0.0971, 0.1063, 0.1139]; // задержки гребёнок, сек
+const REVERB_INPUT_GAIN = 1.15; // уровень входа — подогнан под прежнюю влажную громкость
+const REVERB_COMB_TAP = 0.5;    // доля выхода каждой гребёнки в общий хвост
 
 // Насколько слой уходит в ревер. Хвосты колокольчиков и арфы — главные
 // носители «сказочности», бас и шумы держим почти сухими.
@@ -877,41 +886,90 @@ function noiseBuffer(dur) {
   return buffer;
 }
 
-// Стерео-импульс для ревера: шум с экспоненциальным затуханием, вырезанный
-// по краям спектра однополюсными фильтрами. Ассеты не нужны, звук — как в зале.
-function buildReverbImpulse() {
-  const sr = audioContext.sampleRate;
-  const len = Math.max(1, Math.floor(sr * REVERB_SECONDS));
-  const preDelay = Math.floor(sr * REVERB_PREDELAY);
-  const buffer = audioContext.createBuffer(2, len, sr);
+// Алгоритмический ревер: две всепроходные задержки для плотности и четыре
+// параллельные гребёнки с затуханием. Возвращает вход — send'ы подключаются к
+// нему; хвост уходит в reverbReturn.
+function createReverb() {
+  const input = audioContext.createGain();
 
-  const lpA = 1 - Math.exp(-2 * Math.PI * 5000 / sr); // мягкий срез верхов
-  const hpA = Math.exp(-2 * Math.PI * 180 / sr);      // не даём низу мутнеть
+  // Стерео-send сводим в моно: хвост всё равно раскладывается панорамой.
+  const mono = audioContext.createGain();
+  mono.channelCount = 1;
+  mono.channelCountMode = 'explicit';
+  mono.channelInterpretation = 'speakers';
+  input.connect(mono);
 
-  for (let ch = 0; ch < 2; ch++) {
-    const data = buffer.getChannelData(ch);
-    let lp = 0;
-    let hpX = 0;
-    let hpY = 0;
-    let peak = 0;
-    for (let i = 0; i < len; i++) {
-      if (i < preDelay) continue; // пред-задержка остаётся тишиной
-      const t = (i - preDelay) / (len - preDelay);
-      const env = Math.pow(1 - t, 2.6);
+  // Пред-задержка и срез низа — как в прежнем импульсе.
+  const preDelay = audioContext.createDelay(0.05);
+  preDelay.delayTime.value = REVERB_PREDELAY;
+  const highpass = audioContext.createBiquadFilter();
+  highpass.type = 'highpass';
+  highpass.frequency.value = REVERB_MIN_HZ;
+  highpass.Q.value = 0.6;
+  mono.connect(preDelay);
+  preDelay.connect(highpass);
 
-      lp += lpA * ((Math.random() * 2 - 1) - lp);
-      hpY = hpA * (hpY + lp - hpX);
-      hpX = lp;
+  // Всепроходной фильтр: y = -g·x + delay(x + g·y). Петля с одним усилителем
+  // g < 1, поэтому устойчива по построению.
+  const diffusers = REVERB_DIFFUSION.map((seconds) => {
+    const delay = audioContext.createDelay(0.05);
+    delay.delayTime.value = seconds;
+    const inSum = audioContext.createGain();
+    const outSum = audioContext.createGain();
+    const negGain = audioContext.createGain();
+    negGain.gain.value = -REVERB_DIFFUSION_G;
+    const posGain = audioContext.createGain();
+    posGain.gain.value = REVERB_DIFFUSION_G;
+    inSum.connect(delay);
+    delay.connect(outSum);
+    negGain.connect(outSum);
+    outSum.connect(posGain);
+    posGain.connect(inSum);
+    return { delay, inSum, outSum, negGain };
+  });
 
-      data[i] = hpY * env;
-      const abs = Math.abs(data[i]);
-      if (abs > peak) peak = abs;
+  let diffused = highpass;
+  diffusers.forEach((d) => {
+    diffused.connect(d.inSum);
+    diffused.connect(d.negGain);
+    diffused = d.outSum;
+  });
+
+  const combInput = audioContext.createGain();
+  combInput.gain.value = REVERB_INPUT_GAIN;
+  diffused.connect(combInput);
+
+  // Гребёнки: delay → lowpass → feedback → delay. Петлевое усиление меньше
+  // единицы, поэтому каждая линия затухает за RT60 = REVERB_SECONDS.
+  const pans = [-0.7, 0.7, -0.35, 0.35];
+  REVERB_COMBS.forEach((seconds, i) => {
+    const delay = audioContext.createDelay(0.5);
+    delay.delayTime.value = seconds;
+    const damping = audioContext.createBiquadFilter();
+    damping.type = 'lowpass';
+    damping.frequency.value = REVERB_DAMPING_HZ;
+    damping.Q.value = 0.5;
+    const feedback = audioContext.createGain();
+    feedback.gain.value = Math.pow(10, -3 * seconds / REVERB_SECONDS);
+    combInput.connect(delay);
+    delay.connect(damping);
+    damping.connect(feedback);
+    feedback.connect(delay);
+
+    const tap = audioContext.createGain();
+    tap.gain.value = REVERB_COMB_TAP;
+    damping.connect(tap);
+    if (audioContext.createStereoPanner) {
+      const pan = audioContext.createStereoPanner();
+      pan.pan.value = pans[i];
+      tap.connect(pan);
+      pan.connect(reverbReturn);
+    } else {
+      tap.connect(reverbReturn);
     }
-    // Нормируем канал, чтобы уровень ревера был предсказуем
-    const norm = peak > 0 ? 0.6 / peak : 1;
-    for (let i = 0; i < len; i++) data[i] *= norm;
-  }
-  return buffer;
+  });
+
+  return input;
 }
 
 // Однотоновый звук с огибающей. Опции:
@@ -1069,8 +1127,11 @@ const PASS_EVENTS = [0, 1, 2].map((variant) => buildPassEvents(variant));
 
 // Окно планирования: ноты ставятся заранее на SCHEDULE_LOOKAHEAD секунд вперёд,
 // но не весь 32-секундный проход разом (иначе сотни осцилляторов на пике).
-const SCHEDULE_LOOKAHEAD = 1.5;
-const SCHEDULE_INTERVAL = 250;
+const SCHEDULE_LOOKAHEAD = 2.5;
+const SCHEDULE_INTERVAL = 200;
+// Ноту, опоздавшую из-за подвисания главного потока, лучше пропустить, чем
+// стартовать с середины огибающей (щелчок); допускаем лишь малую задержку.
+const LATE_GRACE = 0.12;
 let schedulerTimer = null;
 let passIndex = 0;
 let passStartTime = 0;   // аудио-время начала текущего прохода
@@ -1118,8 +1179,8 @@ function schedulerTick() {
     const time = passStartTime + event.t;
     if (time > horizon) break;
     const destination = layerGains[event.layer];
-    if (destination && time >= now - 0.1) {
-      scheduleNote(event.note, time, destination);
+    if (destination && time >= now - LATE_GRACE) {
+      scheduleNote(event.note, Math.max(time, now + 0.01), destination);
     }
     passEventIndex++;
   }
@@ -1204,7 +1265,7 @@ function menuTick() {
     const event = MENU_EVENTS[menuEventIndex];
     const time = menuStartTime + event.t;
     if (time > horizon) break;
-    if (time >= now - 0.1) scheduleNote(event.note, time, menuGain);
+    if (time >= now - LATE_GRACE) scheduleNote(event.note, Math.max(time, now + 0.01), menuGain);
     menuEventIndex++;
   }
 
@@ -1370,11 +1431,19 @@ function startMusic() {
   if (musicStarted || musicStarting) return;
   musicStarting = true;
 
+  const AudioCtor = window.AudioContext || window.webkitAudioContext;
+  // На тач-устройствах просим буфер побольше ('playback'): запас против
+  // недогрузок аудиопотока (треск), плата — небольшая задержка эффектов.
+  const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   try {
-    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    audioContext = touch ? new AudioCtor({ latencyHint: 'playback' }) : new AudioCtor();
   } catch (e) {
-    musicStarting = false;
-    return; // Web Audio API не поддерживается — тихо игнорируем
+    try {
+      audioContext = new AudioCtor();
+    } catch (e2) {
+      musicStarting = false;
+      return; // Web Audio API не поддерживается — тихо игнорируем
+    }
   }
 
   // Планировщик запускаем только на работающем контексте — иначе currentTime стоит
@@ -1395,13 +1464,11 @@ function startMusic() {
       musicGainNode.gain.setValueAtTime(0, audioContext.currentTime);
       musicGainNode.gain.linearRampToValueAtTime(MUSIC_MASTER_GAIN, audioContext.currentTime + 2);
 
-      // Общий ревер: convolver с процедурным импульсом и его возврат
-      reverbConvolver = audioContext.createConvolver();
-      reverbConvolver.buffer = buildReverbImpulse();
+      // Общий ревер (алгоритмический) и его возврат
       reverbReturn = audioContext.createGain();
       reverbReturn.gain.value = REVERB_WET;
-      reverbConvolver.connect(reverbReturn);
       reverbReturn.connect(musicGainNode);
+      reverbInput = createReverb();
 
       // Создаём шины слоёв (пока все выключены)
       layerGains = {};
@@ -1437,7 +1504,7 @@ function startMusic() {
           const sendNode = audioContext.createGain();
           sendNode.gain.value = send;
           out.connect(sendNode);
-          sendNode.connect(reverbConvolver);
+          sendNode.connect(reverbInput);
         }
 
         layerGains[layer] = g;
@@ -1451,13 +1518,13 @@ function startMusic() {
       const menuSend = audioContext.createGain();
       menuSend.gain.value = MENU_REVERB_SEND;
       menuGain.connect(menuSend);
-      menuSend.connect(reverbConvolver);
+      menuSend.connect(reverbInput);
 
       // Одношоты звучат в том же пространстве, что и музыка
       const sfxSend = audioContext.createGain();
       sfxSend.gain.value = SFX_REVERB_SEND;
       sfxGain.connect(sfxSend);
-      sfxSend.connect(reverbConvolver);
+      sfxSend.connect(reverbInput);
 
       musicStarted = true;
       musicStarting = false;
