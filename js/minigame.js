@@ -928,6 +928,16 @@ function enterMinigameCelebrating() {
   // Празднование финиша
   showFinishCelebration();
 
+  // Подарок выезжает из точки финиша к центру трека: камера дальше
+  // наезжает на него уже по центру экрана, без перекоса сцены к краю
+  const goal = minigameEls.goal;
+  if (goal && minigameState && minigameState.trackRect) {
+    const goalWidth = goal.offsetWidth || 63;
+    const centerX = (minigameState.trackRect.width - goalWidth) / 2;
+    goal.style.transition = 'transform 1.8s cubic-bezier(0.22, 1, 0.36, 1)';
+    goal.style.transform = `translateX(${centerX.toFixed(1)}px)`;
+  }
+
   // +3 с на празднование, затем — плавный переход к письму
   sceneTimeout(() => dispatch('celebrationDone'), 3000);
 }
@@ -976,10 +986,17 @@ function enterMinigameTransitioning() {
       // пересчитываем, чтобы визуальный наезд был одинаковым на любом экране
       const scale = (minigameState && minigameState.scale) || 1;
       const zoom = Math.min(4, 1.8 / scale);
+      // Подарок уже в центре трека (см. enterMinigameCelebrating): origin
+      // ставим по нему, а мелкий сдвиг по X центрирует его в окне с точностью
+      // до пикселя; по Y кадр остаётся на земле, без пустоты внизу
+      const shiftX = (window.innerWidth / 2 - giftStart.x) / scale;
       game.style.transformOrigin =
         `${(giftStart.x - gameRect.left) / scale}px ${(giftStart.y - gameRect.top) / scale}px`;
       game.style.transition = 'transform 2s cubic-bezier(0.45, 0, 0.25, 1)';
-      requestAnimationFrame(() => { game.style.transform = `scale(${zoom.toFixed(4)})`; });
+      requestAnimationFrame(() => {
+        game.style.transform =
+          `translate(${shiftX.toFixed(2)}px, 0px) scale(${zoom.toFixed(4)})`;
+      });
     }
   }, 900);
 
@@ -1088,6 +1105,7 @@ function resetMinigame() {
   if (minigameEls.goal) {
     minigameEls.goal.classList.remove('obstacle-game__goal--visible');
     minigameEls.goal.style.transform = '';
+    minigameEls.goal.style.transition = '';
   }
 
   // Сбросить котика (ретрай бывает только из фазы провала: позы win/exit недостижимы)
