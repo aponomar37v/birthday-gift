@@ -15,6 +15,10 @@ required — keep the responsive rules working.
 - `index.html` — page shell, inline `<symbol>` SVG chess pieces, and the scene
   layers: `#sky`, `#catsLayer`, `#minigameLayer`, `#letterLayer`, the main menu
   `#menuLayer`, plus `#debugIndicator`. Loads `style.css` and the `js/*.js` scripts.
+- `audio/` — pre-rendered Ogg Opus copies of the synthesized music loops and
+  one-shots (rendered offline from `music.js` by `tools/render-audio.html`);
+  used only by `music-fallback.js`.
+@@
 - `style.css` — all styling in one file, split into sections by
   `/* ===== ... ===== */` comments; theme is `:root` CSS variables.
 - `js/` — all logic, split by feature (plain `<script>` tags, no modules):
@@ -26,10 +30,16 @@ required — keep the responsive rules working.
   - `minigame.js` — the obstacle minigame + finish celebration
   - `letter.js` — letter + typewriter
   - `music.js` — Web Audio engine: one seamless waltz loop + per-scene layers
+  - `music-fallback.js` — HTML `<audio>` fallback for Firefox on Android; loaded
+    right after `music.js`, overrides its public music/SFX functions only when
+    the UA is Firefox+Android (or `?audio=html` for testing). See the audio
+    section below.
   - `menu.js` — main menu («Космошахматы») (`setupMenu`, `showMainMenu`)
   - `debug.js` — `dev` debug mode (scene jumps via `forceState`)
   - `main.js` — bootstrap; **must be loaded last**
 - `.gitignore` — the project is a git repo.
+- `tools/render-audio.html` — dev-only generator for `audio/` (offline render via
+  `OfflineAudioContext`, WAV output; not loaded by the site).
 
 ## How the app is wired (non-obvious)
 - It is a linear scripted experience governed by a hard state graph in
@@ -119,6 +129,21 @@ required — keep the responsive rules working.
   (`playLetterTransition`). Music starts on the first user
   gesture, plays indefinitely and has no mute button. The letter is the last
   scene, so no fade-out is needed.
+  **Firefox Android fallback**: Firefox for Android (151+) plays Web Audio
+  through a 6 ms AAudio buffer and crackles even for a single oscillator;
+  `latencyHint` is not implemented there (Mozilla bug 2087144). HTML `<audio>`
+  goes through Android's deep buffer and is clean, so on `Firefox/` + `Android`
+  UA `music-fallback.js` never opens an `AudioContext`: it plays
+  `audio/loop-*.ogg` per scene (phrase-aligned crossfade, `INITIAL_PASS_OFFSET`
+  start, `duckFor`/`duckMusic`/`stopMusic` replicated via element volumes) and
+  `audio/sfx-*.ogg` one-shots via `<audio>`. No open AudioContext also matters
+  because with one open even plain `<audio>` crackles in Firefox Android.
+  Force the fallback on desktop with `?audio=html`. After changing the synth
+  (`LAYERS`, mixes, SFX), regenerate `audio/`: open `tools/render-audio.html`
+  over HTTP from the repo root, render WAVs, then encode with ffmpeg —
+  loops: `-ac 2 -ar 48000 -c:a libopus -b:a 56k -vbr constrained -application audio -f ogg`;
+  SFX: `-ac 1 -ar 48000 -c:a libopus -b:a 40k -vbr constrained -application audio -f ogg`.
+  Keep `audio/` in sync with `music.js`.
 
 ## Conventions / gotchas
 - All user-facing text and code comments are Russian. Keep new strings Russian.
@@ -128,7 +153,10 @@ required — keep the responsive rules working.
 - `style.css` is one file, split into sections; keep new rules inside the relevant
   section — there is no single source of truth. Mobile rules live in the
   `Телефоны: меньше постоянной перерисовки`, `Адаптив: узкие экраны` / low-height
-  `@media` blocks at the end of the file. The coarse-pointer block drops
+  `@media` blocks at the end of the file.
+  Note: `audio/` and `js/music-fallback.js` exist only for Firefox Android; the
+  normal Web Audio path must stay unchanged (do not create an `AudioContext` in
+  the fallback). The coarse-pointer block drops
   `backdrop-filter` and endless shimmer/pulse animations — they starved the
   audio thread on iOS; check sound on a phone before re-adding them.
   Gate any new `:hover` style with `@media (hover: hover)` (hover sticks on

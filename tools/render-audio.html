@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Генератор аудио для резервного плеера</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 24px; max-width: 760px; }
+  button { padding: 10px 18px; font-size: 15px; margin: 4px 8px 4px 0; cursor: pointer; }
+  pre { background: #f4f4f4; padding: 12px; overflow: auto; max-height: 420px; }
+</style>
+</head>
+<body>
+<h1>Генератор аудио (WAV)</h1>
+<p>Рендерит те же синтезированные звуки из <code>js/music.js</code> через
+<b>OfflineAudioContext</b> в WAV. Готовые WAV кодируются в Ogg Opus (ffmpeg) и лежат
+в <code>audio/</code>; они нужны только резервному плееру для Firefox на Android
+(см. <code>js/music-fallback.js</code>). Запускать через локальный HTTP-сервер
+(<code>python -m http.server</code> из корня проекта), не через <code>file://</code>.
+После правок музыки перегенерируйте файлы: если локальный сервер принимает
+POST <code>/__save?name=…</code>, WAV сохраняются на диск; иначе файлы скачаются
+в «Загрузки». Затем закодируйте их в Ogg Opus (ffmpeg):
+циклы — <code>-ac 2 -ar 48000 -c:a libopus -b:a 56k -vbr constrained -application audio -f ogg</code>,
+одношоты — <code>-ac 1 -ar 48000 -c:a libopus -b:a 40k -vbr constrained -application audio -f ogg</code>,
+и положите в <code>audio/</code> с теми же именами.</p>
+<button id="all">Отрендерить всё</button>
+<button id="loops">Только циклы</button>
+<button id="sfx">Только одношоты</button>
+<pre id="log"></pre>
+<script src="../js/music.js"></script>
+<script>
+(function () {
+  'use strict';
+  const SR = 48000;
+  const LOOP_WRAP_TAIL = 12; // сек хвоста, заворачиваемого в начало цикла
+  const LOOP_REPEATS = 3;    // сколько проходов в одном файле (реже шов при loop)
+  const LOOP_LEAD = 0.1;     // сек в начале рендера: humanizeNotes может сдвинуть ноту чуть раньше нуля
+  const SFX_END_FADE = 0.12; // сек, чтобы не было щелчка на обрезе хвоста
+  // Chromium'овский DynamicsCompressor ниже порога даёт постоянный подъём +1.1 дБ
+  // (замер: выход/вход = 1.1361). В живом движке SFX идут через лимитер, но в
+  // офлайн-рендере лимитер на старте «холодный» и душит первые 0.2 с (короткие
+  // блипы и «мяу»). Поэтому SFX рендерим без лимитера и домножаем на этот подъём.
+  const LIMITER_MAKEUP = 1.1361;
+  const logEl = document.getElementById('log');
+  const results = [];
+
+  function log(msg) {
+    logEl.textContent += msg + '\n';
+  }
+
+  // В офлайн-рендере контекст не запускается, а oneShotBus не должен зависеть от таймеров
+  ensureAudio = function () { return true; };
+  oneShotBus = function (gain, releaseMs, at) {
+    const bus = audioContext.createGain();
+    bus.gain.setValueAtTime(gain, at != null ? at : audioContext.currentTime);
+    bus.connect(sfxOutput());
+    return bus;
+  };
+
+  function resetGlobals(ctx) {
+    audioContext = ctx;
+    masterOut = null;
+    musicGainNode = null;
+    sfxGain = null;
+    reverbReturn = null;
+    reverbInput = null;
+    layerGains = {};
+    menuGain = null;
+    noiseSourceBuffer = null;
+    longTransitionUntil = 0;
+  }
+
+  // Базовый тракт: лимитер (createMasterChain) + мастер музыки 0.3 + ревер.
+  // Повторяет то, что делает startMusic() в music.js.
+  function buildMaster() {
+    createMasterChain();
+    musicGainNode = audioContext.createGain();
+    musicGainNode.gain.value = MUSIC_MASTER_GAIN;
+    musicGainNode.connect(masterOut);
+    reverbReturn = audioContext.createGain();
+    reverbReturn.gain.value = REVERB_WET;
+    reverbReturn.connect(musicGainNode);
+    reverbInput = createReverb();
+  }
+
+  function addLayer(layer, targetGain) {
+    const g = audioContext.createGain();
+    g.gain.value = targetGain;
+    let tail = g;
+    const cutoff = LAYER_FILTERS[layer];
+    if (cutoff) {
+      const filter = audioContext.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = cutoff;
+      filter.Q.value = 0.7;
+      g.connect(filter);
+      tail = filter;
+    }
+    let out = tail;
+    if (audioContext.createStereoPanner) {
+      const panner = audioContext.createStereoPanner();
+      panner.pan.value = LAYER_PAN[layer] != null ? LAYER_PAN[layer] : 0;
+      tail.connect(panner);
+      out = panner;
+    }
+    out.connect(musicGainNode);
+    const send = LAYER_REVERB_SEND[layer] != null ? LAYER_REVERB_SEND[layer] : REVERB_DEFAULT_SEND;
+    if (send > 0) {
+      const sendNode = audioContext.createGain();
+      sendNode.gain.value = send;
+      out.connect(sendNode);
+      sendNode.connect(reverbInput);
+    }
+    layerGains[layer] = g;
+  }
+
+  function writeStr(dv, off, str) {
+    for (let i = 0; i < str.length; i++) dv.setUint8(off + i, str.charCodeAt(i));
+  }
+
+  function encodeWav(channels, sampleRate) {
+    const numCh = channels.length;
+    const len = channels[0].length;
+    const buf = new ArrayBuffer(44 + len * numCh * 2);
+    const dv = new DataView(buf);
+    writeStr(dv, 0, 'RIFF');
+    dv.setUint32(4, 36 + len * numCh * 2, true);
+    writeStr(dv, 8, 'WAVE');
+    writeStr(dv, 12, 'fmt ');
+    dv.setUint32(16, 16, true);
+    dv.setUint16(20, 1, true);
+    dv.setUint16(22, numCh, true);
+    dv.setUint32(24, sampleRate, true);
+    dv.setUint32(28, sampleRate * numCh * 2, true);
+    dv.setUint16(32, numCh * 2, true);
+    dv.setUint16(34, 16, true);
+    writeStr(dv, 36, 'data');
+    dv.setUint32(40, len * numCh * 2, true);
+    let off = 44;
+    for (let i = 0; i < len; i++) {
+      for (let c = 0; c < numCh; c++) {
+        let v = channels[c][i];
+        if (!Number.isFinite(v)) v = 0;
+        if (v > 1) v = 1;
+        if (v < -1) v = -1;
+        dv.setInt16(off, Math.round(v < 0 ? v * 32768 : v * 32767), true);
+        off += 2;
+      }
+    }
+    return new Uint8Array(buf);
+  }
+
+  function analyze(channels) {
+    let peak = 0;
+    let sum = 0;
+    let n = 0;
+    let bad = 0;
+    for (const ch of channels) {
+      for (let i = 0; i < ch.length; i++) {
+        const v = ch[i];
+        if (!Number.isFinite(v)) { bad++; continue; }
+        const a = Math.abs(v);
+        if (a > peak) peak = a;
+        sum += v * v;
+        n++;
+      }
+    }
+    return { peak: +peak.toFixed(4), rms: +Math.sqrt(sum / Math.max(1, n)).toFixed(4), bad };
+  }
+
+  async function saveFile(name, wav) {
+    // Локальный сервер разработки (см. tools/serve-render.mjs) умеет принимать WAV
+    try {
+      const res = await fetch('/__save?name=' + encodeURIComponent(name), { method: 'POST', body: wav });
+      if (res.ok) return 'saved';
+    } catch (e) { /* нет сервера с /__save — скачиваем */ }
+    const blob = new Blob([wav], { type: 'audio/wav' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
+    return 'downloaded';
+  }
+
+  // --- Основной цикл музыки (32 с) или меню (12 с) ---
+  async function renderLoop(id, theme) {
+    const isMenu = theme === 'menu';
+    const loopLen = isMenu ? MENU_LOOP_LEN : LOOP_LEN;
+    const total = loopLen + LOOP_LEAD + LOOP_WRAP_TAIL;
+    const ctx = new OfflineAudioContext(2, Math.ceil(SR * total), SR);
+    resetGlobals(ctx);
+    buildMaster();
+
+    if (isMenu) {
+      menuGain = ctx.createGain();
+      menuGain.gain.value = 1;
+      menuGain.connect(musicGainNode);
+      const send = ctx.createGain();
+      send.gain.value = MENU_REVERB_SEND;
+      menuGain.connect(send);
+      send.connect(reverbInput);
+      MENU_EVENTS.forEach((event) => scheduleNote(event.note, event.t + LOOP_LEAD, menuGain));
+    } else {
+      const config = SCENE_CONFIG[theme];
+      const scale = config.gain != null ? config.gain : 1;
+      config.layers.forEach((layer) => addLayer(layer, scale));
+      const active = new Set(config.layers);
+      PASS_EVENTS[0].forEach((event) => {
+        if (active.has(event.layer)) scheduleNote(event.note, event.t + LOOP_LEAD, layerGains[event.layer]);
+      });
+    }
+
+    const rendered = await ctx.startRendering();
+    const loopFrames = Math.round(loopLen * SR);
+    const leadFrames = Math.round(LOOP_LEAD * SR);
+    const srcL = rendered.getChannelData(0);
+    const srcR = rendered.getChannelData(1);
+    // Хвост за пределом цикла заворачиваем в начало — цикл бесшовный
+    const loopChannels = [srcL, srcR].map((src) => {
+      const out = new Float32Array(loopFrames);
+      for (let i = 0; i < loopFrames; i++) {
+        const at = leadFrames + i;
+        out[i] = src[at] + (at + loopFrames < src.length ? src[at + loopFrames] : 0);
+      }
+      return out;
+    });
+    const stats = analyze(loopChannels);
+    // Метрика шва: скачок между последним и первым сэмплом против типичного шага
+    let seam = 0;
+    let typ = 0;
+    for (let c = 0; c < 2; c++) {
+      const ch = loopChannels[c];
+      let maxStep = 0;
+      for (let i = 1; i < ch.length; i++) {
+        const d = Math.abs(ch[i] - ch[i - 1]);
+        if (d > maxStep) maxStep = d;
+      }
+      typ = Math.max(typ, maxStep);
+      seam = Math.max(seam, Math.abs(ch[0] - ch[ch.length - 1]));
+    }
+    // Размножаем бесшовный цикл на несколько проходов
+    const outChannels = loopChannels.map((loop) => {
+      const out = new Float32Array(loop.length * LOOP_REPEATS);
+      for (let r = 0; r < LOOP_REPEATS; r++) out.set(loop, r * loop.length);
+      return out;
+    });
+    const wav = encodeWav(outChannels, SR);
+    const name = 'loop-' + id + '.wav';
+    const how = await saveFile(name, wav);
+    const item = { name, how, seconds: +(outChannels[0].length / SR).toFixed(2), ...stats, seamStep: +seam.toFixed(4), maxStep: +typ.toFixed(4) };
+    results.push(item);
+    log(JSON.stringify(item));
+    return item;
+  }
+
+  // --- Одношоты и интерфейсные звуки ---
+  const SFX = [
+    { id: 'chess-select', dur: 2.2, run: () => playChessSound('select') },
+    { id: 'chess-move', dur: 2.2, run: () => playChessSound('move') },
+    { id: 'chess-capture', dur: 2.2, run: () => playChessSound('capture') },
+    { id: 'chess-error', dur: 2.2, run: () => playChessSound('error') },
+    { id: 'checkmate', dur: 3.2, run: () => playCheckmateChime() },
+    { id: 'greeting', dur: 4.2, run: () => playGreetingChime() },
+    { id: 'finish-fanfare', dur: 3.0, run: () => playFinishFanfare() },
+    { id: 'finish-chord', dur: 4.2, run: () => playFinishChord() },
+    { id: 'cats-transition', dur: 8.5, run: () => playCatsTransitionSound() },
+    { id: 'supernova', dur: 4.0, run: () => playSupernovaSound() },
+    { id: 'letter-transition', dur: 10.5, run: () => playLetterTransition() },
+    { id: 'meow-300', dur: 2.2, run: () => playCatMeowSound(300) },
+    { id: 'meow-350', dur: 2.2, run: () => playCatMeowSound(350) },
+    { id: 'meow-415', dur: 2.2, run: () => playCatMeowSound(415) },
+    { id: 'cat-jump', dur: 1.6, run: () => playCatJumpSound() },
+    { id: 'cat-duck', dur: 1.6, run: () => playCatDuckSound() },
+    { id: 'cat-fail', dur: 3.2, run: () => playCatFailSound() },
+    { id: 'heart', dur: 2.2, run: () => playHeartSound() },
+    { id: 'cat-land', dur: 1.6, run: () => playCatLandSound() },
+    { id: 'typing', dur: 1.4, run: () => playTypingSound() },
+    { id: 'envelope', dur: 2.6, run: () => playEnvelopeSound() },
+  ];
+
+  async function renderSfx(spec) {
+    const ctx = new OfflineAudioContext(2, Math.ceil(SR * spec.dur), SR);
+    resetGlobals(ctx);
+    // Тракт как в buildMaster(), но без холодного лимитера (см. LIMITER_MAKEUP)
+    masterOut = ctx.createGain();
+    masterOut.connect(ctx.destination);
+    musicGainNode = ctx.createGain();
+    musicGainNode.gain.value = MUSIC_MASTER_GAIN;
+    musicGainNode.connect(masterOut);
+    reverbReturn = ctx.createGain();
+    reverbReturn.gain.value = REVERB_WET;
+    reverbReturn.connect(musicGainNode);
+    reverbInput = createReverb();
+    sfxGain = ctx.createGain();
+    sfxGain.gain.value = SFX_BUS_GAIN;
+    sfxGain.connect(masterOut);
+    const sfxSend = ctx.createGain();
+    sfxSend.gain.value = SFX_REVERB_SEND;
+    sfxGain.connect(sfxSend);
+    sfxSend.connect(reverbInput);
+
+    spec.run();
+    const rendered = await ctx.startRendering();
+    const channels = [rendered.getChannelData(0), rendered.getChannelData(1)].map((src) => {
+      const out = new Float32Array(src.length);
+      for (let i = 0; i < src.length; i++) out[i] = src[i] * LIMITER_MAKEUP;
+      return out;
+    });
+    // Мягко гасим остаток хвоста в конце файла
+    const fadeFrames = Math.min(Math.round(SFX_END_FADE * SR), Math.floor(channels[0].length / 2));
+    for (const ch of channels) {
+      for (let i = 0; i < fadeFrames; i++) {
+        const k = i / fadeFrames;
+        ch[ch.length - 1 - i] *= k;
+      }
+    }
+    const stats = analyze(channels);
+    const wav = encodeWav(channels, SR);
+    const name = 'sfx-' + spec.id + '.wav';
+    const how = await saveFile(name, wav);
+    const item = { name, how, seconds: +spec.dur.toFixed(2), ...stats };
+    results.push(item);
+    log(JSON.stringify(item));
+    return item;
+  }
+
+  const LOOPS = [
+    { id: 'menu', theme: 'menu' },
+    { id: 'chess', theme: 'chess' },
+    { id: 'cats', theme: 'cats' },
+    { id: 'minigame', theme: 'minigame' },
+    { id: 'letter-poem', theme: 'letterPoem' },
+    { id: 'letter-prose', theme: 'letterProse' },
+  ];
+
+  async function run(which) {
+    document.getElementById('all').disabled = true;
+    document.getElementById('loops').disabled = true;
+    document.getElementById('sfx').disabled = true;
+    results.length = 0;
+    try {
+      if (which !== 'sfx') {
+        for (const loop of LOOPS) await renderLoop(loop.id, loop.theme);
+      }
+      if (which !== 'loops') {
+        for (const spec of SFX) await renderSfx(spec);
+      }
+      log('ГОТОВО');
+      try { await fetch('/__log', { method: 'POST', body: JSON.stringify(results) }); } catch (e) {}
+    } catch (err) {
+      log('ОШИБКА: ' + (err && err.stack || err));
+      try { await fetch('/__log', { method: 'POST', body: JSON.stringify({ error: String(err && err.stack || err) }) }); } catch (e) {}
+    }
+    document.getElementById('all').disabled = false;
+    document.getElementById('loops').disabled = false;
+    document.getElementById('sfx').disabled = false;
+  }
+
+  window.__renderAudio = { run, results, LOOPS, SFX };
+  document.getElementById('all').addEventListener('click', () => run('all'));
+  document.getElementById('loops').addEventListener('click', () => run('loops'));
+  document.getElementById('sfx').addEventListener('click', () => run('sfx'));
+})();
+</script>
+</body>
+</html>
