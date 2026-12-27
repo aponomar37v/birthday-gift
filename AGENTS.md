@@ -147,15 +147,26 @@ required — keep the responsive rules working.
   **Mobile rendering budget**: animate only `transform`/`opacity` (menu
   `menuPlayPulse` lives on `.menu__play::before`; animating `box-shadow` caused
   frame drops). On `pointer: coarse` the minigame keeps the ground scrolling,
-  cat legs/tail, obstacles and progress bar; the two 200%-wide roof parallax
-  layers are static, the cat eye does not blink, `filter: drop-shadow` glows
-  and the near-miss track shake are off. The progress bar is written ~20×/s
-  (`lastProgressPaint`), dust spawns 4 fragment-inserted particles, and the sky
-  is `visibility: hidden` (`sky--hidden`) once an opaque layer covers it
-  (minigame / letter) or in `cats` the body starfield is paused. Sky has 48
-  twinkling stars (one composited layer each). In `music-fallback.js` the
-  volume ticker `setInterval` stops as soon as all fades settle and SFX replay
-  from small `<audio>` pools instead of creating elements per sound.
+  the two near cat legs, tail, obstacles and progress bar; the two 200%-wide
+  roof parallax layers are static, the cat eye does not blink, far legs and bat
+  wings are static, `filter: drop-shadow` glows / `piecePulse` and the
+  near-miss track shake are off; confetti and gift-inflow counts are cut. The
+  progress bar is written ~20×/s (`lastProgressPaint`), dust spawns 4
+  fragment-inserted particles, and the sky is `visibility: hidden`
+  (`sky--hidden`) once an opaque layer covers it (minigame / letter) or in
+  `cats` the body starfield is paused. If the measured average FPS in the
+  minigame drops below 50, `enableMinigameLite()` adds
+  `.minigame-layer--lite` (no roof, ground scroll, cat/tail/heart/bat
+  animations, dust, or control shadows; retries keep it until scene exit;
+  fresh entry measures again). The starry sky is three inline-SVG background
+  layers: one static base plus two `.sky__twinkle` overlays (`sky--paused`
+  pauses them), not per-star DOM/compositor layers. The surprise chain (piece
+  sparkles, 64 cell stars, supernova flash/ring and burst sparks) is drawn on
+  one full-screen `<canvas id="surpriseFxCanvas">` (`ensureSurpriseFx`,
+  DPR capped at 1 on coarse / 1.5 on desktop, 90 instead of 180 burst sparks on
+  coarse); flying pieces have no `filter`. In `music-fallback.js` the volume
+  ticker `setInterval` stops as soon as all fades settle and SFX replay from
+  small `<audio>` pools instead of creating elements per sound.
 
 ## Conventions / gotchas
 - All user-facing text and code comments are Russian. Keep new strings Russian.

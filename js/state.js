@@ -172,9 +172,8 @@ function resetScenesDom() {
 
   // Элементы, которые сцены добавляют напрямую в body
   document.querySelectorAll(
-    '#surpriseDim, .cosmic-popup, .sparkle, .cell-star, ' +
-    '.cat-flash, .cat-ring, .heart-burst, ' +
-    '.supernova-flash, .supernova-ring, .gift-bloom'
+    '#surpriseDim, #surpriseFxCanvas, .cosmic-popup, .sparkle, ' +
+    '.cat-flash, .cat-ring, .heart-burst, .gift-bloom'
   ).forEach((el) => el.remove());
 
   setStarsPaused(false);

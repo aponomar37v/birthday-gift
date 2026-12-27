@@ -304,6 +304,8 @@ body::before {
   pointer-events: none;
 }
 
+/* Поле звёзд — три SVG-слоя: статичная основа + два мерцающих
+   (раньше было 48 DOM-звёзд, каждая — отдельный композитный слой) */
 .sky__stars {
   position: absolute;
   top: 0;
@@ -311,16 +313,28 @@ body::before {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
 }
 
-.sky__star {
+.sky__twinkle {
   position: absolute;
-  width: 3px;
-  height: 3px;
-  background: white;
-  border-radius: 50%;
-  animation: twinkle 3s ease-in-out infinite;
-  box-shadow: 0 0 4px rgba(255, 255, 255, 0.5);
+  inset: 0;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
+  animation: skyTwinkle 4.2s ease-in-out infinite;
+}
+
+.sky__twinkle--b {
+  animation-duration: 5.4s;
+  animation-delay: -1.9s;
+}
+
+@keyframes skyTwinkle {
+  0%, 100% { opacity: 0.22; }
+  50% { opacity: 1; }
 }
 
 /* ===== Сюрприз: переход и частицы ===== */
@@ -350,65 +364,15 @@ body::before {
   box-shadow: 0 0 8px currentColor, 0 0 16px currentColor;
 }
 
-/* Звезда на месте клетки, сходящаяся к центру доски */
-.cell-star {
+/* Канвас частиц сюрприза: искры фигур, звёзды-клетки, вспышка и разлёт
+   сверхновой рисуются одним слоем (см. ensureSurpriseFx в surprise.js) */
+.surprise-fx {
   position: fixed;
-  background: radial-gradient(circle, #fff 0%, #ffd700 40%, transparent 70%);
-  border-radius: 50%;
-  pointer-events: none;
-  z-index: 50;
-  box-shadow: 0 0 15px #ffd700, 0 0 30px rgba(255, 215, 0, 0.5);
-  opacity: 0;
-  transform: scale(0);
-}
-
-/* В момент взрыва звёзды уходят выше звёздного неба */
-.cell-star--burst {
-  z-index: 1001;
-}
-
-/* ===== Сверхновая перехода к сюрпризу ===== */
-.supernova-flash {
-  position: fixed;
-  width: 64px;
-  height: 64px;
-  margin: -32px 0 0 -32px;
-  border-radius: 50%;
-  background: radial-gradient(circle,
-    #ffffff 0%,
-    #ffffff 18%,
-    rgba(255, 248, 205, 0.98) 38%,
-    rgba(255, 215, 0, 0.62) 60%,
-    transparent 76%);
-  box-shadow: 0 0 70px 24px rgba(255, 235, 170, 0.9);
-  pointer-events: none;
-  z-index: 1002;
-  animation: supernovaFlash 0.95s ease-out forwards;
-}
-
-@keyframes supernovaFlash {
-  0% { opacity: 0; transform: scale(0.2); }
-  10% { opacity: 1; }
-  32% { opacity: 0.95; }
-  100% { opacity: 0; transform: scale(26); }
-}
-
-.supernova-ring {
-  position: fixed;
-  width: 80px;
-  height: 80px;
-  margin: -40px 0 0 -40px;
-  border-radius: 50%;
-  border: 4px solid rgba(255, 255, 255, 0.95);
-  box-shadow: 0 0 32px rgba(255, 215, 0, 0.9);
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
   z-index: 1001;
-  animation: supernovaRing 1.1s ease-out forwards;
-}
-
-@keyframes supernovaRing {
-  0% { transform: scale(0.2); opacity: 1; }
-  100% { transform: scale(12); opacity: 0; }
 }
 
 /* Вспышка при появлении котика */
@@ -1671,11 +1635,12 @@ body::before {
   z-index: 2;
   opacity: 0;
   transition: opacity 0.3s ease;
-  will-change: transform;
 }
 
 .obstacle-game__goal--visible {
   opacity: 1;
+  /* Слой нужен только на финише, когда подарок едет к котику */
+  will-change: transform;
 }
 
 /* Финиш: подарочная коробка с лентой и бантом.
@@ -2537,8 +2502,8 @@ body::before {
   animation-play-state: paused !important;
 }
 
-/* Небо закрыто непрозрачным слоем мини-игры — звёзды можно не анимировать */
-.sky--paused .sky__star {
+/* Небо закрыто непрозрачным слоем — мерцающие слои звёзд можно остановить */
+.sky--paused .sky__twinkle {
   animation-play-state: paused !important;
 }
 
@@ -2603,13 +2568,36 @@ body.body--stars-paused::before {
     animation: none;
   }
 
+  /* Дальние лапы — тёмный силуэт за телом; их вращение почти не читается,
+     зато это ещё два анимированных слоя */
+  .mg-cat__leg--back-far,
+  .mg-cat__leg--front-far {
+    animation: none;
+  }
+
   .obstacle-game__heart-art {
     filter: none;
-    text-shadow: 0 0 8px rgba(255, 210, 90, 0.75);
+  }
+
+  /* Пульс фигур фильтром drop-shadow на паузе перед сюрпризом — только на
+     десктопе; на телефоне это отдельный проход фильтра по каждой фигуре */
+  .board--pause .piece {
+    animation: none;
+  }
+
+  .sparkle {
+    box-shadow: none;
   }
 
   .obstacle-game__obstacle--garland::after {
     filter: none;
+  }
+
+  /* Крылья летучей мыши — ещё две анимированные детали; на тач-экране
+     оставляем статичный силуэт */
+  .obstacle-game__obstacle--bat::before,
+  .obstacle-game__obstacle--bat::after {
+    animation: none;
   }
 
   .obstacle-game__cat--win .mg-cat__art,
@@ -2622,6 +2610,52 @@ body.body--stars-paused::before {
     animation: none;
     filter: none;
   }
+}
+
+/* ===== Мини-игра: лёгкий режим при низком FPS ===== */
+/* Включается из gameLoop (enableMinigameLite), если средний FPS за секунду
+   ниже 50: оставляем только то, что нужно для игры, — котик, препятствия,
+   прогресс и управление. */
+.minigame-layer--lite .roof__stars,
+.minigame-layer--lite .roof__skyline,
+.minigame-layer--lite .roof__moon {
+  display: none;
+}
+
+.minigame-layer--lite .obstacle-game__track {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.minigame-layer--lite .obstacle-game__ground::after {
+  animation: none !important;
+}
+
+.minigame-layer--lite .mg-cat__leg,
+.minigame-layer--lite .mg-cat__tail,
+.minigame-layer--lite .mg-cat__eye {
+  animation: none !important;
+}
+
+.minigame-layer--lite .obstacle-game__heart-art,
+.minigame-layer--lite .obstacle-game__obstacle--bat::before,
+.minigame-layer--lite .obstacle-game__obstacle--bat::after {
+  animation: none !important;
+}
+
+.minigame-layer--lite .obstacle-game__cat--win {
+  animation: none !important;
+}
+
+.minigame-layer--lite .mg-dust {
+  display: none !important;
+}
+
+.minigame-layer--lite .mg-controls__btn {
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: none;
 }
 
 /* ===== Адаптив: узкие экраны (телефоны) ===== */

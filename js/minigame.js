@@ -153,9 +153,22 @@ function createMinigameState() {
     scale: 1,             // масштаб сцены (гетбоксы делим на него — координаты в эталонных px)
     progressWidth: 0,     // ширина прогресс-бара в px
     lastProgressPaint: -1, // прошлое время отрисовки прогресса, с (обновляем ~20 раз/с)
-    lastVariant: {},      // прошлый силуэт каждого типа — чтобы не повторяться
+    lastVariant: {},      // прошлый силуэт каждого типа - чтобы не повторяться
     shakeUntil: 0,        // до какого времени держим отклик на промах
+    lite: false,          // аварийный лёгкий режим (включается по низкому FPS)
+    fpsFrames: 0,         // кадров в текущем окне замера FPS
+    fpsTime: 0,           // длительность окна замера, с
   };
+}
+
+// Включает лёгкий режим мини-игры: отключает декоративные анимации и слои
+// (см. .minigame-layer--lite в style.css). Вызывается из gameLoop, когда
+// средний FPS за секунду проваливается ниже 50.
+function enableMinigameLite() {
+  if (!minigameState || minigameState.lite) return;
+  minigameState.lite = true;
+  const layer = document.getElementById('minigameLayer');
+  if (layer) layer.classList.add('minigame-layer--lite');
 }
 
 // Полярная система координат: X — % ширины трека, всё остальное — px
@@ -167,6 +180,7 @@ function setupMinigameScene() {
   // Тема входит сразу, без ожидания такта — ровно с началом бега
   setTheme('minigame', true);
   const layer = document.getElementById('minigameLayer');
+  layer.classList.remove('minigame-layer--lite');
 
   // Небо закрыто слоем мини-игры — останавливаем анимацию звёзд, а когда
   // слой проявится, убираем небо из отрисовки совсем (меньше слоёв на GPU)
@@ -379,13 +393,27 @@ function gameLoop(timestamp) {
   if (!minigameState || !minigameState.running) return;
 
   // Delta-time в секундах (ограничение для защиты от скачков)
-  const dt = Math.min((timestamp - minigameLastTime) / 1000, 0.1);
+  const rawDt = (timestamp - minigameLastTime) / 1000;
+  const dt = Math.min(rawDt, 0.1);
   minigameLastTime = timestamp;
 
   const state = minigameState;
 
   if (!state.trackRect) ensureMinigameGeometry();
   state.elapsed += dt;
+
+  // Замер FPS после прогрева сцены: если телефон стабильно не тянет
+  // декоративные слои, переключаемся на лёгкий режим (один раз за забег)
+  if (!state.lite && state.elapsed > 1.0) {
+    state.fpsFrames += 1;
+    state.fpsTime += Math.min(rawDt, 0.25);
+    if (state.fpsTime >= 1) {
+      const fps = state.fpsFrames / state.fpsTime;
+      state.fpsFrames = 0;
+      state.fpsTime = 0;
+      if (fps < 50) enableMinigameLite();
+    }
+  }
 
   // --- Обновление позиции котика ---
   updateCatPosition(dt);
@@ -744,7 +772,7 @@ function collectHeart(obs, index) {
 function spawnDust() {
   const state = minigameState;
   const track = minigameEls.track;
-  if (!state || !state.catBase || !track) return;
+  if (!state || !state.catBase || !track || state.lite) return;
 
   const cx = state.catBase.left + state.catBase.width * 0.5;
   const foot = state.catBase.bottom - 1;
@@ -865,9 +893,12 @@ function showFinishCelebration() {
   const items = ['♥', '✦', '★', '❤', '✧', '♡', '❋', '✿'];
   const colors = ['#ff6b9d', '#f5a623', '#8e9aaf', '#ffd700', '#ff9999', '#b3cde0'];
 
-  // Все конфетти добавляем одним фрагментом, разлёт — CSS-анимацией
+  // Все конфетти добавляем одним фрагментом, разлёт — CSS-анимацией.
+  // На телефоне меньше: 80 парящих эмодзи — это 80 композитных слоёв
+  const lite = !!(minigameState && minigameState.lite);
+  const count = lite ? 24 : isCoarsePointer() ? 36 : 80;
   const fragment = document.createDocumentFragment();
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < count; i++) {
     const confetti = document.createElement('div');
     confetti.classList.add('confetti');
     confetti.textContent = items[Math.floor(Math.random() * items.length)];
@@ -989,9 +1020,11 @@ function spawnGiftBloom(x, y) {
 function spawnGiftInflow(x, y) {
   const w = window.innerWidth;
   const h = window.innerHeight;
+  const lite = !!(minigameState && minigameState.lite);
+  const count = lite ? 16 : isCoarsePointer() ? 24 : 48;
   const fragment = document.createDocumentFragment();
 
-  for (let i = 0; i < 48; i++) {
+  for (let i = 0; i < count; i++) {
     const edge = Math.floor(Math.random() * 4);
     let sx;
     let sy;
@@ -1064,8 +1097,11 @@ function resetMinigame() {
     cat.classList.remove('mg-cat--jump', 'mg-cat--duck', 'mg-cat--fall');
   }
 
-  // Пересоздать state — заново строим и сценарий, и геометрию
+  // Пересоздать state — заново строим и сценарий, и геометрию.
+  // Если лёгкий режим уже включился, ретрай не возвращает декорации обратно.
+  const layer = document.getElementById('minigameLayer');
   minigameState = createMinigameState();
+  minigameState.lite = !!(layer && layer.classList.contains('minigame-layer--lite'));
   minigameState.trackRect = null;
   minigameState.catBase = null;
 
@@ -1073,6 +1109,13 @@ function resetMinigame() {
 
   // Запустить новый RAF
   minigameRAF = requestAnimationFrame(gameLoop);
+}
+
+// Снять класс лёгкого режима при выходе из сцены — при следующем входе
+// замер FPS начнётся заново
+function clearMinigameLiteMode() {
+  const layer = document.getElementById('minigameLayer');
+  if (layer) layer.classList.remove('minigame-layer--lite');
 }
 
 function cleanupMinigame() {
@@ -1093,6 +1136,7 @@ function cleanupMinigame() {
   if (layer) {
     layer.classList.remove('minigame-layer--visible');
   }
+  clearMinigameLiteMode();
   setStarsPaused(false);
 
   // Сбросить наезд камеры, когда слой уже погас (чтобы не было рывка при повторном показе)
