@@ -328,12 +328,16 @@ function showStarrySky() {
   const sky = document.getElementById('sky');
   const starsContainer = document.getElementById('skyStars');
 
+  // Небо могло быть скрыто мини-игрой/письмом — возвращаем его в отрисовку
+  sky.classList.remove('sky--hidden');
+
   // Идемпотентность: не плодим звёзды при повторном вызове
   starsContainer.innerHTML = '';
 
-  // Создаём звёзды одним фрагментом, чтобы не дёргать layout на каждой вставке
+  // Создаём звёзды одним фрагментом, чтобы не дёргать layout на каждой вставке.
+  // 48 штук вместо 80: каждая мерцающая звезда — отдельный композитный слой
   const fragment = document.createDocumentFragment();
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < 48; i++) {
     const star = document.createElement('div');
     star.classList.add('sky__star');
     star.style.left = Math.random() * 100 + '%';
@@ -391,7 +395,12 @@ function enterCatsAssembling() {
 
   // Котики идут на фоне звёздного неба — анимация звёзд активна
   const sky = document.getElementById('sky');
-  if (sky) sky.classList.remove('sky--paused');
+  if (sky) {
+    sky.classList.remove('sky--paused');
+    sky.classList.remove('sky--hidden');
+  }
+  // Непрозрачное небо закрывает звёздный фон body — не крутим его twinkle
+  setStarsPaused(true);
 
   // Лейаут с контейнером для звёзд сборки
   layer.innerHTML = `

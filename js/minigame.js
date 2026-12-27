@@ -152,6 +152,7 @@ function createMinigameState() {
     catBase: null,        // базовый прямоугольник котика (относительно трека)
     scale: 1,             // масштаб сцены (гетбоксы делим на него — координаты в эталонных px)
     progressWidth: 0,     // ширина прогресс-бара в px
+    lastProgressPaint: -1, // прошлое время отрисовки прогресса, с (обновляем ~20 раз/с)
     lastVariant: {},      // прошлый силуэт каждого типа — чтобы не повторяться
     shakeUntil: 0,        // до какого времени держим отклик на промах
   };
@@ -167,9 +168,13 @@ function setupMinigameScene() {
   setTheme('minigame', true);
   const layer = document.getElementById('minigameLayer');
 
-  // Небо закрыто слоем мини-игры — останавливаем анимацию звёзд
+  // Небо закрыто слоем мини-игры — останавливаем анимацию звёзд, а когда
+  // слой проявится, убираем небо из отрисовки совсем (меньше слоёв на GPU)
   const sky = document.getElementById('sky');
-  if (sky) sky.classList.add('sky--paused');
+  if (sky) {
+    sky.classList.add('sky--paused');
+    sceneTimeout(() => sky.classList.add('sky--hidden'), 1000);
+  }
   setStarsPaused(true);
 
   layer.innerHTML = `
@@ -379,7 +384,7 @@ function gameLoop(timestamp) {
 
   const state = minigameState;
 
-  ensureMinigameGeometry();
+  if (!state.trackRect) ensureMinigameGeometry();
   state.elapsed += dt;
 
   // --- Обновление позиции котика ---
@@ -388,13 +393,18 @@ function gameLoop(timestamp) {
   // --- Прогресс дистанции ---
   if (!state.finishing) {
     state.progress += state.progressSpeed * dt;
-    const shown = Math.min(state.progress, 100);
-    if (minigameEls.progressFill) {
-      minigameEls.progressFill.style.transform = `scaleX(${shown / 100})`;
-    }
-    if (minigameEls.progressCat && state.progressWidth) {
-      minigameEls.progressCat.style.transform =
-        `translate(-50%, -50%) translateX(${(shown / 100) * state.progressWidth}px)`;
+    // Бар прогресса ползёт медленно (6 %/с) — 60 обновлений/с ему не нужны:
+    // пишем transform ~20 раз/с, покадрово только на финишной отсечке
+    if (state.progress >= 100 || state.elapsed - state.lastProgressPaint >= 0.05) {
+      state.lastProgressPaint = state.elapsed;
+      const shown = Math.min(state.progress, 100);
+      if (minigameEls.progressFill) {
+        minigameEls.progressFill.style.transform = `scaleX(${shown / 100})`;
+      }
+      if (minigameEls.progressCat && state.progressWidth) {
+        minigameEls.progressCat.style.transform =
+          `translate(-50%, -50%) translateX(${(shown / 100) * state.progressWidth}px)`;
+      }
     }
 
     // Дистанция пройдена — запускаем финишную черту
@@ -739,7 +749,10 @@ function spawnDust() {
   const cx = state.catBase.left + state.catBase.width * 0.5;
   const foot = state.catBase.bottom - 1;
 
-  for (let i = 0; i < 6; i++) {
+  // 4 частицы вместо 6 и вставка одним фрагментом: меньше DOM-работы на каждый
+  // прыжок/приземление
+  const fragment = document.createDocumentFragment();
+  for (let i = 0; i < 4; i++) {
     const dust = document.createElement('div');
     dust.className = 'mg-dust';
     dust.style.left = (cx + (Math.random() - 0.5) * 34).toFixed(1) + 'px';
@@ -747,9 +760,10 @@ function spawnDust() {
     dust.style.setProperty('--dx', ((Math.random() - 0.5) * 74).toFixed(0) + 'px');
     dust.style.setProperty('--dy', (-12 - Math.random() * 26).toFixed(0) + 'px');
     dust.style.animationDelay = (Math.random() * 0.05).toFixed(2) + 's';
-    track.appendChild(dust);
+    fragment.appendChild(dust);
     sceneTimeout(() => dust.remove(), 700);
   }
+  track.appendChild(fragment);
 }
 
 // Микро-дрожание трека, когда препятствие прошло вплотную
@@ -757,6 +771,9 @@ function triggerNearMiss() {
   const state = minigameState;
   const track = minigameEls.track;
   if (!state || !track) return;
+  // На телефоне не трясём весь трек: анимация большого слоя с обрезкой
+  // заметно бьёт по кадрам, а эффект всё равно почти не виден
+  if (isCoarsePointer()) return;
   if (state.shakeUntil > state.elapsed) return;
   state.shakeUntil = state.elapsed + 0.7;
 

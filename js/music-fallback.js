@@ -69,8 +69,8 @@
     longTransitionUntil: 0,
     container: null,
     warmed: Object.create(null), // файлы, уже прогретые в HTTP-кэш через fetch
-    typingPool: [],
-    typingIndex: 0,
+    sfxPools: Object.create(null), // файл -> пул <audio>, чтобы не создавать элемент на каждый звук
+    sfxIndex: Object.create(null),
   };
 
   function nowMs() { return performance.now(); }
@@ -138,7 +138,7 @@
 
   function voiceLevel(v, now) {
     const f = v.fade;
-    if (!f) return 0;
+    if (!f) return v.level != null ? v.level : 0;
     const p = f.dur > 0 ? clamp01((now - f.start) / f.dur) : 1;
     return f.from + (f.to - f.from) * p;
   }
@@ -147,21 +147,42 @@
     v.fade = { from: voiceLevel(v, nowMs()), to: to, start: nowMs(), dur: ms };
   }
 
+  function applyVolume(v, level) {
+    // Пишем .volume, только когда уровень реально изменился: лишняя запись
+    // дёргает медиаэлемент на каждом тике даже после окончания фейда
+    const target = clamp01(level);
+    if (v.appliedVolume != null && Math.abs(target - v.appliedVolume) < 0.004) return;
+    v.appliedVolume = target;
+    v.el.volume = target;
+  }
+
   function tick() {
     const now = nowMs();
+    if (state.master && now - state.master.start >= state.master.dur) state.master = null;
     const m = masterLevel(now);
     const d = duckLevel(now);
+    let busy = !!(state.master || state.duck);
     for (let i = state.voices.length - 1; i >= 0; i--) {
       const v = state.voices[i];
-      v.el.volume = clamp01(voiceLevel(v, now) * m * d);
       const f = v.fade;
-      const done = f.dur <= 0 || (now - f.start) >= f.dur;
-      if (done && f.to === 0) {
-        disposeAudio(v.el);
-        state.voices.splice(i, 1);
+      if (f) {
+        const done = f.dur <= 0 || (now - f.start) >= f.dur;
+        if (done) {
+          if (f.to === 0) {
+            disposeAudio(v.el);
+            state.voices.splice(i, 1);
+            continue;
+          }
+          v.level = f.to;
+          v.fade = null;
+        } else {
+          busy = true;
+        }
       }
+      applyVolume(v, voiceLevel(v, now) * m * d);
     }
-    if (!state.voices.length) stopTicker();
+    // Фейдов больше нет — тикер останавливаем, он держал таймер 25 раз/с
+    if (!busy) stopTicker();
   }
 
   function touchTicker() {
@@ -195,7 +216,7 @@
     const el = makeAudio(file);
     el.loop = true;
     el.volume = 0;
-    const voice = { el: el, fade: { from: 0, to: 1, start: nowMs(), dur: fadeMs }, isMain: !!isMain };
+    const voice = { el: el, fade: { from: 0, to: 1, start: nowMs(), dur: fadeMs }, isMain: !!isMain, level: 0, appliedVolume: 0 };
     state.voices.push(voice);
     let started = false;
     const go = () => {
@@ -206,11 +227,12 @@
       if (p && p.catch) {
         p.catch(() => {
           // Не удалось запустить (нет файла / автоплей запрещён) — голос убираем
+          voice.fade = null;
           dropVoice(voice);
         });
       }
       // Отсчёт фейда — от фактического старта
-      voice.fade.start = nowMs();
+      if (voice.fade) voice.fade.start = nowMs();
       touchTicker();
     };
     const onMeta = () => {
@@ -311,33 +333,41 @@
   }
 
   // --- Одношоты ---
-  function playSfx(file, volume) {
-    const el = makeAudio(file);
+  // Короткие звуки переигрываются из маленького пула <audio>: создавать новый
+  // элемент на каждый прыжок/сердечко/букву дорого (декодер, слот медиаграфа)
+  const SFX_POOL_SIZE = 2;
+  const TYPING_POOL_SIZE = 3;
+
+  function playSfx(file, volume, poolLimit) {
+    const size = poolLimit || SFX_POOL_SIZE;
+    const pool = state.sfxPools[file] || (state.sfxPools[file] = []);
+    let slot = pool.find((entry) => !entry.busy);
+    if (!slot) {
+      if (pool.length < size) {
+        slot = { el: makeAudio(file), busy: false };
+        pool.push(slot);
+      } else {
+        // Все слоты заняты — перезапускаем по кругу самый старый
+        const idx = (state.sfxIndex[file] || 0) % pool.length;
+        state.sfxIndex[file] = idx + 1;
+        slot = pool[idx];
+      }
+    }
+    const el = slot.el;
+    slot.busy = true;
     el.loop = false;
     el.volume = volume != null ? clamp01(volume) : 1;
-    const cleanup = () => {
-      try { el.remove(); } catch (e) { /* уже удалён */ }
-    };
-    el.onended = cleanup;
-    el.onerror = cleanup;
+    const release = () => { slot.busy = false; };
+    el.onended = release;
+    el.onerror = release;
+    try { el.currentTime = 0; } catch (e) { /* ещё нет метаданных */ }
     const p = el.play();
-    if (p && p.catch) p.catch(cleanup);
+    if (p && p.catch) p.catch(release);
     return el;
   }
 
   function playTyping() {
-    if (!state.typingPool.length) {
-      for (let i = 0; i < 3; i++) {
-        const el = makeAudio(SFX.typing);
-        el.loop = false;
-        state.typingPool.push(el);
-      }
-    }
-    const el = state.typingPool[state.typingIndex % state.typingPool.length];
-    state.typingIndex++;
-    try { el.currentTime = 0; } catch (e) { /* ещё не готов */ }
-    const p = el.play();
-    if (p && p.catch) p.catch(() => {});
+    playSfx(SFX.typing, 1, TYPING_POOL_SIZE);
   }
 
   // --- Публичный API (перекрывает функции из music.js) ---
@@ -366,7 +396,7 @@
     const loopLen = typeof LOOP_LEN === 'number' ? LOOP_LEN : 32;
     const phase = loopPhase(nowMs());
     state.voices.forEach((v) => {
-      if (!v.isMain || v.fade.to === 0) return;
+      if (!v.isMain || !v.fade || v.fade.to === 0) return;
       if (v.el.paused) {
         try { v.el.currentTime = phase; } catch (e) { /* нет метаданных */ }
         const p = v.el.play();
@@ -422,6 +452,10 @@
       depth: depth || 0,
       seconds: seconds != null ? seconds : 1,
     };
+    if (!state.voices.length) {
+      state.duck = null;
+      return;
+    }
     touchTicker();
   };
 

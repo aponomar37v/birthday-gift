@@ -73,9 +73,12 @@ function enterLetterPoemTyping({ payload }) {
   setTheme('letterPoem', fromLight);
   const layer = document.getElementById('letterLayer');
 
-  // Письмо снова на фоне звёздного неба — возвращаем анимацию звёзд
+  // Письмо снова на фоне звёздного неба — возвращаем небо и анимацию звёзд
   const sky = document.getElementById('sky');
-  if (sky) sky.classList.remove('sky--paused');
+  if (sky) {
+    sky.classList.remove('sky--paused');
+    sky.classList.remove('sky--hidden');
+  }
 
   layer.classList.remove('letter-layer--prose');
   layer.classList.add('letter-layer--visible');
@@ -86,6 +89,7 @@ function enterLetterPoemTyping({ payload }) {
   sceneTimeout(() => {
     if (sky && layer.classList.contains('letter-layer--visible')) {
       sky.classList.add('sky--paused');
+      sky.classList.add('sky--hidden');
     }
   }, 1200);
 

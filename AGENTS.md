@@ -144,6 +144,18 @@ required — keep the responsive rules working.
   loops: `-ac 2 -ar 48000 -c:a libopus -b:a 56k -vbr constrained -application audio -f ogg`;
   SFX: `-ac 1 -ar 48000 -c:a libopus -b:a 40k -vbr constrained -application audio -f ogg`.
   Keep `audio/` in sync with `music.js`.
+  **Mobile rendering budget**: animate only `transform`/`opacity` (menu
+  `menuPlayPulse` lives on `.menu__play::before`; animating `box-shadow` caused
+  frame drops). On `pointer: coarse` the minigame keeps the ground scrolling,
+  cat legs/tail, obstacles and progress bar; the two 200%-wide roof parallax
+  layers are static, the cat eye does not blink, `filter: drop-shadow` glows
+  and the near-miss track shake are off. The progress bar is written ~20×/s
+  (`lastProgressPaint`), dust spawns 4 fragment-inserted particles, and the sky
+  is `visibility: hidden` (`sky--hidden`) once an opaque layer covers it
+  (minigame / letter) or in `cats` the body starfield is paused. Sky has 48
+  twinkling stars (one composited layer each). In `music-fallback.js` the
+  volume ticker `setInterval` stops as soon as all fades settle and SFX replay
+  from small `<audio>` pools instead of creating elements per sound.
 
 ## Conventions / gotchas
 - All user-facing text and code comments are Russian. Keep new strings Russian.
